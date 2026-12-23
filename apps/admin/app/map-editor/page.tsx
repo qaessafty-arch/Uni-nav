@@ -72,7 +72,7 @@ export default function MapEditorPage() {
       <PageTitle eyebrow="Map assets and navigation graph stay in sync — every shape and node is a database record">Map editor</PageTitle>
       <div className="flex flex-wrap gap-2 mb-4">
         <select aria-label="Building" className={cx(inputCls, "w-auto")} value={buildingId} onChange={(e) => setBuildingId(e.target.value)}>
-          {b.buildings.map((x) => <option key={x.id} value={x.id}>{x.code} — {lt(x.name, "en")}</option>)}
+          {b.buildings.map((x) => <option key={x.id} value={x.id}>{lt(x.name, "en")} ({x.code})</option>)}
         </select>
         <div className="cn-seg" role="tablist" aria-label="Floor">
           {floors.map((f) => (

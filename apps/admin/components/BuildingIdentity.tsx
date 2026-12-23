@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { BUILDING_COLORS, BUILDING_ICON_KEYS, BUILDING_ICONS, buildingIconPath } from "@campusnav/tokens";
-import { contrastRatio, readableWithWhite, type Building, type OpeningHours } from "@campusnav/core";
+import { contrastRatio, lt, readableWithWhite, type Building, type LocalizedText, type OpeningHours } from "@campusnav/core";
 import { errorMessage, getAdminSource, useAdmin } from "@/lib/admin";
 import { Button, cx } from "./ui";
 import { Icon } from "./Icon";
@@ -72,7 +72,7 @@ export function IdentityInput({ form, set }: { form: Record<string, unknown>; se
         <BuildingMark b={{ icon, color, logoUrl }} size={48} />
         <span className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface ps-1 pe-2 py-0.5 text-xs font-semibold shadow-sm">
           <BuildingMark b={{ icon, color, logoUrl }} size={20} />
-          {String(form.code || "CODE")}
+          {lt(form.name as LocalizedText | undefined, "en") || "Building name"}
         </span>
         <span className="text-xs text-muted">How students see it on the map and in lists.</span>
       </div>

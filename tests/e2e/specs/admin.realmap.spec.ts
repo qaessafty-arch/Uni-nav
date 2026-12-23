@@ -66,23 +66,23 @@ test("pick from map: each building gets the shape actually clicked, after a prev
   await list.getByRole("button", { name: /DEMO-LIB/ }).click();
   await page.getByTestId("pick-outline").click();
   await clickAt(page, -0.0015);
-  await expect(page.getByText("Preview for DEMO-LIB: 4 corners")).toBeVisible();
+  await expect(page.getByText("Preview for Demo Central Library: 4 corners")).toBeVisible();
   await page.getByTestId("pick-confirm").click();
-  await expect(page.getByText("Outline saved for DEMO-LIB")).toBeVisible();
+  await expect(page.getByText("Outline saved for Demo Central Library")).toBeVisible();
 
   await list.getByRole("button", { name: /DEMO-CAF/ }).click();
   await page.getByTestId("pick-outline").click();
   await clickAt(page, +0.0015);
-  await expect(page.getByText("Preview for DEMO-CAF: 4 corners")).toBeVisible();
+  await expect(page.getByText("Preview for Demo Student Cafeteria: 4 corners")).toBeVisible();
   await expect(page.getByText(/Already used by/)).toHaveCount(0); // a different building, not the same shape again
   await page.getByTestId("pick-confirm").click();
-  await expect(page.getByText("Outline saved for DEMO-CAF")).toBeVisible();
+  await expect(page.getByText("Outline saved for Demo Student Cafeteria")).toBeVisible();
 
   // Picking the library's building again for another one is flagged
   await list.getByRole("button", { name: /DEMO-SCI/ }).click();
   await page.getByTestId("pick-outline").click();
   await clickAt(page, -0.0015);
-  await expect(page.getByText("Already used by DEMO-LIB")).toBeVisible();
+  await expect(page.getByText("Already used by Demo Central Library")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect(list.locator("li", { hasText: "DEMO-SCI" })).toContainText("not placed");
   await expect(list.locator("li", { hasText: "DEMO-LIB" })).toContainText("placed");

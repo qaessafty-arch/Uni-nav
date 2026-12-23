@@ -36,7 +36,7 @@ export default function ClosuresPage() {
 
   const floorName = (fid: string) => {
     const f = floorById.get(fid);
-    return f ? `${buildingById.get(f.buildingId)?.code ?? ""} · ${lt(f.name, "en")}` : "?";
+    return f ? `${lt(buildingById.get(f.buildingId)?.name, "en")} · ${lt(f.name, "en")}` : "?";
   };
   const nodeName = (n: NavNode) => lt(n.label, "en") || `${n.kind.replace("_", " ")} (${Math.round(n.x)}, ${Math.round(n.y)})`;
   const targetOptions: { value: string; label: string }[] =

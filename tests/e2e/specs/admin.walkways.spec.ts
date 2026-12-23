@@ -30,8 +30,8 @@ test("walkways: the demo campus network is listed with lengths and step markers"
 test("walkways: staff trace a real path between two buildings", async ({ page }) => {
   await openSandbox(page);
   await page.goto(`${ADMIN}/walkways`);
-  await page.getByLabel("From entrance").selectOption({ label: "DEMO-CAF · DEMO-CAF main entrance" });
-  await page.getByLabel("To entrance").selectOption({ label: "DEMO-LIB · DEMO-LIB main entrance" });
+  await page.getByLabel("From entrance").selectOption({ label: "Demo Student Cafeteria · DEMO-CAF main entrance" });
+  await page.getByLabel("To entrance").selectOption({ label: "Demo Central Library · DEMO-LIB main entrance" });
   await page.getByRole("button", { name: "Trace by hand" }).click();
   await clickMap(page, "real-map-editor", [[0.3, 0.7], [0.3, 0.4], [0.6, 0.4], [0.6, 0.25]]);
   await expect(page.getByText(/\(4 points\)/)).toBeVisible();
@@ -69,7 +69,7 @@ test("walkways: OpenStreetMap suggestion follows mapped paths (stubbed OSM)", as
     await page.getByRole("button", { name: "Draw outline" }).click();
     await clickMap(page, "real-map-editor", pts);
     await page.getByRole("button", { name: "Finish & save" }).click();
-    await expect(page.getByText(`Outline saved for ${code}`)).toBeVisible();
+    await expect(page.getByText(`Outline saved for ${code === "DEMO-ENG" ? "Demo Engineering Building" : "Demo Science Building"}`)).toBeVisible();
   }
   await page.goto(`${ADMIN}/walkways`);
   await page.getByRole("button", { name: /DEMO-ENG main entrance.*DEMO-SCI main entrance/ }).click();

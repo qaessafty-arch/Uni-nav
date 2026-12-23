@@ -32,6 +32,13 @@ import { L, StatusBadge } from "@/components/EntityPage";
 import { Badge, Code } from "@/components/ui";
 
 const name = (r: Record<string, unknown>) => lt(r.name as LocalizedText, "en");
+const label = (r: Record<string, unknown> | undefined) => (r ? `${name(r)} (${r.code})` : "?");
+const en = (v: LocalizedText | null | undefined) => lt(v, "en");
+type Named = { name: LocalizedText };
+const missingNames = [
+  { key: "no-ckb", label: "No Kurdish name", test: (r: Named) => !r.name.ckb },
+  { key: "no-ar", label: "No Arabic name", test: (r: Named) => !r.name.ar },
+];
 const status = { key: "dataStatus", label: "Data status", type: "select" as const, options: [{ value: "unverified", label: "Unverified" }, { value: "verified", label: "Verified (confirmed by the university)" }, { value: "demo", label: "Demo (fictional)" }] };
 
 export const campusConfig: EntityConfig<Campus> = {
@@ -74,15 +81,27 @@ export const buildingConfig: EntityConfig<Building> = {
   ],
   columns: [
     { label: "", render: (r) => <BuildingMark b={r} size={32} /> },
-    { label: "Code", render: (r) => <Code>{r.code}</Code> },
-    { label: "Name", render: (r) => <L v={r.name} /> },
+    { label: "Name", render: (r) => <span className="font-medium"><L v={r.name} /></span>, value: (r) => en(r.name) },
+    { label: "Code", render: (r) => <Code>{r.code}</Code>, value: (r) => r.code },
     { label: "Campus", render: (r, rel) => <L v={rel("campuses", r.campusId)?.name} /> },
-    { label: "Hours", render: (r) => (r.hours && Object.keys(r.hours).length ? `${Object.keys(r.hours).length} days` : "—") },
-    { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} /> },
+    { label: "Map", render: (r) => (r.geo ? <Badge tone="accent">placed</Badge> : <Badge tone="warn">not placed</Badge>), value: (r) => (r.geo ? 1 : 0) },
+    { label: "Hours", value: (r) => Object.keys(r.hours ?? {}).length, render: (r) => (r.hours && Object.keys(r.hours).length ? `${Object.keys(r.hours).length} days` : "—") },
+    { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} />, value: (r) => r.dataStatus },
   ],
+  filters: [
+    { key: "no-map", label: "Not on the map", test: (r) => !r.geo },
+    { key: "no-hours", label: "No opening hours", test: (r) => !r.hours || !Object.keys(r.hours).length },
+    ...missingNames,
+    { key: "unverified", label: "Unverified", test: (r) => r.dataStatus === "unverified" },
+  ],
+  bulk: [
+    { label: "Set opening hours", field: { key: "hours", label: "Opening hours", type: "hours" }, initial: { hours: null } },
+    { label: "Set icon and colour", field: { key: "icon", label: "Logo, icon and colour", type: "identity" }, keys: ["icon", "color", "logoUrl"], initial: { icon: "building", color: "#1D4ED8", logoUrl: null } },
+  ],
+  translate: "name",
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
   defaults: () => ({ name: { en: "" }, code: "", dataStatus: "unverified", overview: null, icon: "building", color: "#1D4ED8", logoUrl: null, hours: null }),
-  sort: (a, b) => a.code.localeCompare(b.code),
+  sort: (a, b) => en(a.name).localeCompare(en(b.name), undefined, { numeric: true }),
 };
 
 export const floorConfig: EntityConfig<Floor> = {
@@ -93,7 +112,7 @@ export const floorConfig: EntityConfig<Floor> = {
   schema: floorSchema,
   intro: "Floor canvas size is in map units; metres per unit converts map distances into real walking distances. Use the Map editor to draw rooms and corridors.",
   fields: [
-    { key: "buildingId", label: "Building *", type: "relation", table: "buildings", display: (r) => `${r.code} — ${name(r)}` },
+    { key: "buildingId", label: "Building *", type: "relation", table: "buildings", display: label },
     { key: "level", label: "Level (0 = ground, negative = basement)", type: "number" },
     { key: "name", label: "Name", type: "localized", required: true },
     { key: "width", label: "Canvas width (units)", type: "number" },
@@ -101,7 +120,7 @@ export const floorConfig: EntityConfig<Floor> = {
     { key: "metersPerUnit", label: "Metres per unit", type: "number", step: 0.001, hint: "Measure a known corridor length on the official plan to calibrate. Never guess." },
   ],
   columns: [
-    { label: "Building", render: (r, rel) => <Code>{String(rel("buildings", r.buildingId)?.code ?? "?")}</Code> },
+    { label: "Building", render: (r, rel) => <L v={rel("buildings", r.buildingId)?.name} />, value: (r, rel) => en(rel("buildings", r.buildingId)?.name as LocalizedText) },
     { label: "Level", render: (r) => <span className="mono">{r.level}</span> },
     { label: "Name", render: (r) => <L v={r.name} /> },
     { label: "Canvas", render: (r) => `${r.width} × ${r.height} @ ${r.metersPerUnit} m/u` },
@@ -120,7 +139,7 @@ export const roomConfig: EntityConfig<Room> = {
   schema: roomSchema,
   intro: "Room boundaries and entrances are drawn in the Map editor. A room without an entrance node cannot be navigated to.",
   fields: [
-    { key: "buildingId", label: "Building *", type: "relation", table: "buildings", display: (r) => `${r.code} — ${name(r)}` },
+    { key: "buildingId", label: "Building *", type: "relation", table: "buildings", display: label },
     { key: "floorId", label: "Floor *", type: "relation", table: "floors", display: (r) => `Level ${r.level} — ${name(r)}`, filter: (r, f) => r.buildingId === f.buildingId },
     { key: "code", label: "Room number / code", type: "text", required: true },
     { key: "name", label: "Name", type: "localized", required: true },
@@ -133,13 +152,24 @@ export const roomConfig: EntityConfig<Room> = {
     status,
   ],
   columns: [
-    { label: "Code", render: (r) => <Code>{r.code}</Code> },
-    { label: "Name", render: (r) => <L v={r.name} /> },
-    { label: "Building / floor", render: (r, rel) => <span className="mono text-xs">{String(rel("buildings", r.buildingId)?.code ?? "?")} · L{String(rel("floors", r.floorId)?.level ?? "?")}</span> },
-    { label: "Type", render: (r) => `${r.type.replace("_", " ")}${r.gender ? ` · ${r.gender === "male" ? "men" : r.gender === "female" ? "women" : "everyone"}` : ""}` },
+    { label: "Code", render: (r) => <Code>{r.code}</Code>, value: (r) => r.code },
+    { label: "Name", render: (r) => <L v={r.name} />, value: (r) => en(r.name) },
+    { label: "Building / floor", render: (r, rel) => <><L v={rel("buildings", r.buildingId)?.name} /> · <L v={rel("floors", r.floorId)?.name} /></>, value: (r, rel) => `${en(rel("buildings", r.buildingId)?.name as LocalizedText)} ${rel("floors", r.floorId)?.level ?? ""}` },
+    { label: "Type", value: (r) => r.type, render: (r) => `${r.type.replace("_", " ")}${r.gender ? ` · ${r.gender === "male" ? "men" : r.gender === "female" ? "women" : "everyone"}` : ""}` },
     { label: "Routing", render: (r) => (r.entranceNodeId ? <Badge tone="accent">entrance</Badge> : <Badge tone="danger">no entrance</Badge>) },
-    { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} /> },
+    { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} />, value: (r) => r.dataStatus },
   ],
+  filters: [
+    { key: "no-entrance", label: "No entrance", test: (r) => !r.entranceNodeId },
+    ...missingNames,
+    { key: "unverified", label: "Unverified", test: (r) => r.dataStatus === "unverified" },
+  ],
+  bulk: [
+    { label: "Set type", field: { key: "type", label: "Type", type: "select", options: ROOM_TYPES.map((t) => ({ value: t, label: t.replace("_", " ") })) }, initial: { type: "classroom" } },
+    { label: "Set department", field: { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true } },
+    { label: "Set capacity", field: { key: "capacity", label: "Capacity", type: "number" } },
+  ],
+  translate: "name",
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""} ${r.type}`,
   defaults: () => ({ name: { en: "" }, code: "", type: "classroom", accessible: true, dataStatus: "unverified", entranceNodeId: null, departmentId: null, capacity: null, gender: null }),
   sort: (a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }),
@@ -155,7 +185,7 @@ export const departmentConfig: EntityConfig<Department> = {
     { key: "code", label: "Code", type: "text", required: true },
     { key: "name", label: "Name", type: "localized", required: true },
     { key: "college", label: "College / faculty", type: "localized" },
-    { key: "buildingId", label: "Main building", type: "relation", table: "buildings", display: (r) => `${r.code} — ${name(r)}`, nullable: true },
+    { key: "buildingId", label: "Main building", type: "relation", table: "buildings", display: label, nullable: true },
     { key: "programYears", label: "Programme length (years)", type: "number", hint: "Bachelor = 4 by default; students can be years 1 to this." },
   ],
   columns: [
@@ -164,6 +194,8 @@ export const departmentConfig: EntityConfig<Department> = {
     { label: "College", render: (r) => <L v={r.college} /> },
     { label: "Years", render: (r) => <span className="mono">{r.programYears ?? 4}</span> },
   ],
+  filters: missingNames,
+  translate: "name",
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
   defaults: () => ({ name: { en: "" }, code: "", college: null, buildingId: null, programYears: 4 }),
 };
@@ -179,7 +211,7 @@ export const lecturerConfig: EntityConfig<Lecturer> = {
     { key: "fullName", label: "Full name", type: "localized", required: true },
     { key: "title", label: "Academic title", type: "localized" },
     { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true },
-    { key: "officeRoomId", label: "Office room", type: "relation", table: "rooms", display: (r) => `${r.code} — ${name(r)}`, nullable: true, filter: (r) => r.type === "office" || true },
+    { key: "officeRoomId", label: "Office room", type: "relation", table: "rooms", display: label, nullable: true, filter: (r) => r.type === "office" || true },
     { key: "officeHours", label: "Office hours", type: "officeHours" },
     { key: "publicEmail", label: "Public contact email", type: "email" },
     { key: "photoUrl", label: "Photo URL (authorised only)", type: "url" },
@@ -192,6 +224,14 @@ export const lecturerConfig: EntityConfig<Lecturer> = {
     { label: "Hours", render: (r) => r.officeHours.length },
     { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} /> },
   ],
+  filters: [
+    { key: "no-office", label: "No office", test: (r) => !r.officeRoomId },
+    { key: "no-hours", label: "No office hours", test: (r) => !r.officeHours.length },
+    { key: "no-ckb", label: "No Kurdish name", test: (r) => !r.fullName.ckb },
+    { key: "no-ar", label: "No Arabic name", test: (r) => !r.fullName.ar },
+  ],
+  bulk: [{ label: "Set department", field: { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true } }],
+  translate: "fullName",
   searchText: (r) => `${r.fullName.en} ${r.fullName.ckb ?? ""} ${r.fullName.ar ?? ""} ${r.publicEmail ?? ""}`,
   defaults: () => ({ fullName: { en: "" }, officeHours: [], dataStatus: "unverified", departmentId: null, officeRoomId: null, publicEmail: null, photoUrl: null, availability: null, title: null }),
   sort: (a, b) => a.fullName.en.localeCompare(b.fullName.en),
@@ -217,6 +257,9 @@ export const courseConfig: EntityConfig<Course> = {
     { label: "Department", render: (r, rel) => <L v={rel("departments", r.departmentId)?.name} /> },
     { label: "Credits", render: (r) => r.credits ?? "—" },
   ],
+  filters: missingNames,
+  bulk: [{ label: "Set department", field: { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true } }],
+  translate: "name",
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
   defaults: () => ({ name: { en: "" }, code: "", departmentId: null, credits: null, description: null, repsCanUpload: true }),
   sort: (a, b) => a.code.localeCompare(b.code),
@@ -277,7 +320,7 @@ export const announcementConfig: EntityConfig<Announcement> = {
     { key: "title", label: "Title", type: "localized", required: true },
     { key: "body", label: "Body", type: "localized", required: true, multiline: true },
     { key: "priority", label: "Priority", type: "select", options: [{ value: "normal", label: "Normal" }, { value: "important", label: "Important" }] },
-    { key: "groupId", label: "Only for class (leave empty for everyone)", type: "relation", table: "student_groups", display: (r) => `${r.code} — ${name(r)}`, nullable: true },
+    { key: "groupId", label: "Only for class (leave empty for everyone)", type: "relation", table: "student_groups", display: label, nullable: true },
     { key: "publishedAt", label: "Publish at", type: "datetime" },
     { key: "expiresAt", label: "Expires at", type: "datetime" },
   ],
@@ -304,7 +347,7 @@ export const scheduleChangeConfig: EntityConfig<ScheduleChange> = {
     { key: "entryId", label: "Timetable entry *", type: "relation", table: "timetable_entries", display: (r) => `Day ${r.day} ${r.startTime}–${r.endTime} · ${String(r.courseId).slice(0, 8)}` },
     { key: "date", label: "Occurrence date", type: "date" },
     { key: "type", label: "Change type", type: "select", options: [{ value: "cancelled", label: "Cancelled" }, { value: "room_change", label: "Room change" }, { value: "time_change", label: "Time change" }, { value: "lecturer_change", label: "Lecturer change" }] },
-    { key: "newRoomId", label: "New room", type: "relation", table: "rooms", display: (r) => `${r.code} — ${name(r)}`, nullable: true },
+    { key: "newRoomId", label: "New room", type: "relation", table: "rooms", display: label, nullable: true },
     { key: "newLecturerId", label: "New lecturer", type: "relation", table: "lecturers", display: (r) => lt(r.fullName as LocalizedText, "en"), nullable: true },
     { key: "newStartTime", label: "New start", type: "time" },
     { key: "newEndTime", label: "New end", type: "time" },

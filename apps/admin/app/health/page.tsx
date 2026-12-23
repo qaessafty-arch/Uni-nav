@@ -38,7 +38,7 @@ function targetName(b: CampusBundle, i: AuditIssue): string {
   const floor = b.floors.find((f) => f.id === i.targetId);
   if (floor) return lt(floor.name, "en");
   const bld = b.buildings.find((x) => x.id === i.targetId);
-  if (bld) return `${bld.code} · ${lt(bld.name, "en")}`;
+  if (bld) return lt(bld.name, "en");
   const cp = b.checkpoints.find((c) => c.id === i.targetId);
   if (cp) return `Checkpoint “${lt(cp.label, "en")}”`;
   const node = b.navNodes.find((n) => n.id === i.targetId);
@@ -152,12 +152,12 @@ export default function HealthPage() {
         </section>
       </div>
 
-      {perBuilding.length ? (
+      {perBuilding.some((x) => x.total) ? (
         <section className="cn-panel p-5 mb-6" aria-label="By building">
           <h2 className="font-semibold mb-3">Reachable rooms by building</h2>
           <div className="grid md:grid-cols-2 gap-x-8 gap-y-3">
-            {perBuilding.map(({ bld, total, ok }) => (
-              <Bar key={bld.id} label={`${bld.code} · ${lt(bld.name, "en")}`} value={ok} total={total} />
+            {perBuilding.filter((x) => x.total).map(({ bld, total, ok }) => (
+              <Bar key={bld.id} label={lt(bld.name, "en")} value={ok} total={total} />
             ))}
           </div>
         </section>
@@ -190,7 +190,7 @@ export default function HealthPage() {
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{tx.title}</div>
                   <div className="text-sm">
-                    {bld ? <span className="mono text-muted me-2">{bld.code}</span> : null}
+                    {bld ? <span className="text-muted me-2">{lt(bld.name, "en")}</span> : null}
                     {targetName(b, i)}
                     {i.detail ? <span className="text-muted"> · {i.detail.replace(/_/g, " ")}</span> : null}
                   </div>

@@ -445,6 +445,58 @@ html[dir="rtl"] .cn-btn {
   box-shadow: var(--cn-shadow);
 }
 
+.cn-table tbody tr[aria-selected="true"] {
+  background: color-mix(in srgb, var(--cn-accent) 10%, transparent);
+}
+/* On phones each record becomes a card, so nothing needs sideways scrolling. */
+@media (max-width: 639.98px) {
+  .cn-table-cards thead th:not(:has(input)) {
+    display: none;
+  }
+  .cn-table-cards tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.75rem;
+  }
+  .cn-table-cards tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.2rem 0 !important;
+    text-align: end;
+    flex: 0 0 100%;
+    order: 2;
+  }
+  /* Checkbox, icon and name share the card's first line. */
+  .cn-table-cards tbody td.cn-cell-check,
+  .cn-table-cards tbody td[data-label=""] {
+    flex: 0 0 auto;
+    order: 0;
+  }
+  .cn-table-cards tbody td[data-label="Name"] {
+    flex: 1 1 50%;
+    order: 1;
+    justify-content: flex-start;
+    text-align: start;
+    font-weight: 600;
+  }
+  .cn-table-cards tbody td[data-label]::before {
+    content: attr(data-label);
+    color: var(--cn-text-muted);
+    text-align: start;
+  }
+  .cn-table-cards tbody td[data-label=""]::before,
+  .cn-table-cards tbody td[data-label="Name"]::before,
+  .cn-table-cards tbody td.cn-cell-check::before {
+    content: none;
+  }
+  .cn-table-cards tbody td:last-child {
+    justify-content: flex-end;
+  }
+}
+
 /* Dialog drawer */
 .cn-drawer {
   background: var(--cn-bg);

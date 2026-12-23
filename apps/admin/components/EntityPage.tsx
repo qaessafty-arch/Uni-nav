@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ZodType } from "zod";
 import { lt, normalizeSearch, type Building, type Campus, type EntityTable, type LocalizedText, type OpeningHours, type Permission } from "@campusnav/core";
 import { errorMessage, getAdminSource, newId, useAdmin, useTable } from "@/lib/admin";
@@ -8,6 +9,7 @@ import { Field, LocalizedInput, OfficeHoursInput, inputCls } from "./Form";
 import { CampusCanvas, type Rect } from "./CampusCanvas";
 import { HoursInput, IdentityInput } from "./BuildingIdentity";
 import { Icon } from "./Icon";
+import { NamesSheet } from "./NamesSheet";
 
 export type FieldDef =
   | { key: string; label: string; type: "text" | "email" | "url"; required?: boolean; hint?: string }
@@ -29,7 +31,14 @@ export interface EntityConfig<T extends { id: string }> {
   permission: Permission;
   schema: ZodType;
   fields: FieldDef[];
-  columns: { label: string; render: (row: T, rel: RelLookup) => ReactNode }[];
+  /** `value` makes the column sortable. */
+  columns: { label: string; render: (row: T, rel: RelLookup) => ReactNode; value?: (row: T, rel: RelLookup) => string | number }[];
+  /** Quick filters shown as chips with counts; `?show=<key>` opens the page on one. */
+  filters?: { key: string; label: string; test: (row: T) => boolean }[];
+  /** Fields that can be set on many selected records at once. */
+  bulk?: { label: string; field: FieldDef; keys?: string[]; initial?: Record<string, unknown> }[];
+  /** Localized field that the "Translate names" sheet edits. */
+  translate?: "name" | "fullName" | "title";
   searchText: (row: T) => string;
   defaults: (universityId: string) => Partial<T>;
   sort?: (a: T, b: T) => number;
@@ -71,7 +80,22 @@ function useRelations(tables: EntityTable[]): RelLookup {
   }, [a, b, c, d, tables]);
 }
 
-export function EntityPage<T extends { id: string; universityId: string }>({ config, relations = [] }: { config: EntityConfig<T>; relations?: EntityTable[] }) {
+type PageProps<T extends { id: string }> = { config: EntityConfig<T>; relations?: EntityTable[] };
+
+export function EntityPage<T extends { id: string; universityId: string }>(props: PageProps<T>) {
+  return (
+    <Suspense fallback={<Spinner label="Loading…" />}>
+      <EntityList {...props} />
+    </Suspense>
+  );
+}
+
+const NO_RELATIONS: EntityTable[] = [];
+
+function EntityList<T extends { id: string; universityId: string }>({ config, relations = NO_RELATIONS }: PageProps<T>) {
+  const router = useRouter();
+  const path = usePathname();
+  const params = useSearchParams();
   const { universityId, can, bump, toast } = useAdmin();
   const { rows, error } = useTable<T>(config.table);
   const rel = useRelations(relations);
@@ -79,20 +103,67 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulk, setBulk] = useState<number | null>(null);
+  const [names, setNames] = useState(false);
+  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
+  const opened = useRef("");
   const allowed = can(config.permission);
+  const show = config.filters?.find((f) => f.key === params.get("show"));
+  const setShow = (key: string | null) => router.replace(key ? `${path}?show=${key}` : path, { scroll: false });
+
+  // A search result or dashboard link opens the record: /buildings?edit=<id>, /buildings?names=1
+  const editId = params.get("edit");
+  const wantNames = params.get("names");
+  useEffect(() => {
+    if (!rows || !allowed) return;
+    const row = editId ? rows.find((r) => r.id === editId) : undefined;
+    if (row) {
+      setErrors({});
+      setEditing(structuredClone(row) as unknown as Record<string, unknown>);
+      opened.current = JSON.stringify(row);
+    }
+    if (wantNames) setNames(true);
+    if (editId || wantNames) router.replace(path, { scroll: false });
+  }, [rows, allowed, editId, wantNames, router, path]);
+
+  useEffect(() => setSelected(new Set()), [universityId]);
 
   const list = useMemo(() => {
     let r = rows ?? [];
+    if (show) r = r.filter(show.test);
     if (q.trim()) {
       const nq = normalizeSearch(q);
       r = r.filter((x) => normalizeSearch(config.searchText(x)).includes(nq));
     }
+    const col = sort ? config.columns[sort.col] : undefined;
+    if (sort && col?.value) {
+      const val = col.value;
+      return [...r].sort((a, b) => {
+        const x = val(a, rel);
+        const y = val(b, rel);
+        return sort.dir * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }));
+      });
+    }
     return config.sort ? [...r].sort(config.sort) : r;
-  }, [rows, q, config]);
+  }, [rows, q, config, show, sort, rel]);
+
+  // Only ever act on records the person can see right now.
+  const picked = list.filter((r) => selected.has(r.id));
 
   if (!universityId) return null;
 
-  const save = async () => {
+  const open = (row: Record<string, unknown>) => {
+    setErrors({});
+    opened.current = JSON.stringify(row);
+    setEditing(row);
+  };
+  const close = () => {
+    if (editing && JSON.stringify(editing) !== opened.current && !window.confirm("Close without saving? Your changes will be lost.")) return;
+    setEditing(null);
+  };
+
+  const save = async (another = false) => {
     if (!editing) return;
     const parsed = config.schema.safeParse(editing);
     if (!parsed.success) {
@@ -110,7 +181,12 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
     try {
       await getAdminSource().upsert(config.table, parsed.data as T);
       toast(`${config.singular} saved`);
-      setEditing(null);
+      if (another) {
+        // Keep where the record belongs (building, floor, department…) so a list can be typed in quickly.
+        const keep = Object.fromEntries(config.fields.filter((f) => f.type === "relation" && f.key !== "entranceNodeId").map((f) => [f.key, editing[f.key]]));
+        open({ id: newId(), universityId, ...config.defaults(universityId), ...keep });
+        document.getElementById(`f-${config.fields.find((f) => f.type === "text" || f.type === "localized")?.key}`)?.focus();
+      } else setEditing(null);
       bump();
     } catch (e) {
       setErrors({ _: errorMessage(e) });
@@ -120,7 +196,7 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
   };
 
   const remove = async (row: T) => {
-    if (!window.confirm(`Delete this ${config.singular.toLowerCase()}? It will be hidden from students.`)) return;
+    if (!window.confirm(`Delete ${rowName(row) ? `“${rowName(row)}”` : `this ${config.singular.toLowerCase()}`}? It will be hidden from students.`)) return;
     try {
       await getAdminSource().remove(config.table, row.id);
       toast(`${config.singular} deleted`);
@@ -138,15 +214,12 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
         eyebrow={`${rows?.length ?? "…"} records`}
         actions={
           allowed ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setErrors({});
-                setEditing({ id: newId(), universityId, ...config.defaults(universityId) });
-              }}
-            >
-              + New {config.singular.toLowerCase()}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {config.translate && rows?.length ? <Button onClick={() => setNames(true)}>Translate names</Button> : null}
+              <Button variant="primary" onClick={() => open({ id: newId(), universityId, ...config.defaults(universityId) })}>
+                + New {config.singular.toLowerCase()}
+              </Button>
+            </div>
           ) : null
         }
       >
@@ -154,33 +227,82 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
       </PageTitle>
       {config.intro ? <div className="mb-4 text-sm text-muted">{config.intro}</div> : null}
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${config.title.toLowerCase()}`} aria-label={`Search ${config.title}`} className={`${inputCls} mb-4 max-w-md`} />
+      {config.filters && rows?.length ? (
+        <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter">
+          <button type="button" className="cn-chip !min-h-9" aria-pressed={!show} onClick={() => setShow(null)}>All ({rows.length})</button>
+          {config.filters.map((f) => {
+            const n = rows.filter(f.test).length;
+            return n || show?.key === f.key ? (
+              <button key={f.key} type="button" className="cn-chip !min-h-9" aria-pressed={show?.key === f.key} onClick={() => setShow(show?.key === f.key ? null : f.key)}>{f.label} ({n})</button>
+            ) : null;
+          })}
+        </div>
+      ) : null}
+      {config.bulk && allowed && picked.length ? (
+        <div className="cn-panel fixed inset-x-3 bottom-3 z-30 shadow-lg sm:static sm:sticky sm:top-20 sm:z-20 sm:shadow-none sm:mb-3 flex flex-wrap items-center gap-2 !border-[var(--cn-accent)] p-3" role="region" aria-label="Selected records">
+          <span className="text-sm font-semibold me-2" role="status">{picked.length} selected</span>
+          {config.bulk.map((x, i) => (
+            <Button key={x.label} className="!min-h-9 text-sm" onClick={() => setBulk(i)}>{x.label}</Button>
+          ))}
+          <button type="button" className="ms-auto text-sm underline" onClick={() => setSelected(new Set())}>Clear</button>
+        </div>
+      ) : null}
       {error ? (
         <ErrorState title="Could not load records" body={errorMessage(error)} />
       ) : rows === null ? (
         <Spinner label="Loading…" />
       ) : list.length === 0 ? (
-        <EmptyState title={q ? "No matches." : `No ${config.title.toLowerCase()} yet.`} />
+        <EmptyState title={q || show ? "No matches." : `No ${config.title.toLowerCase()} yet.`} />
       ) : (
         <div className="cn-tablewrap">
-          <table className="cn-table">
+          <table className="cn-table cn-table-cards">
             <thead>
               <tr>
-                {config.columns.map((c) => (
-                  <th key={c.label}>{c.label}</th>
+                {config.bulk && allowed ? (
+                  <th className="w-1">
+                    <input
+                      type="checkbox"
+                      className="size-5 align-middle accent-[var(--cn-accent)]"
+                      aria-label="Select all shown"
+                      checked={picked.length === list.length}
+                      ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < list.length; }}
+                      onChange={(e) => setSelected(new Set(e.target.checked ? list.map((r) => r.id) : []))}
+                    />
+                  </th>
+                ) : null}
+                {config.columns.map((c, i) => (
+                  <th key={c.label} aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                    {c.value ? (
+                      <button type="button" className="uppercase tracking-[inherit] hover:text-fg" onClick={() => setSort((v) => (v?.col !== i ? { col: i, dir: 1 } : v.dir === 1 ? { col: i, dir: -1 } : null))}>
+                        {c.label} <span aria-hidden>{sort?.col === i ? (sort.dir === 1 ? "↑" : "↓") : "↕"}</span>
+                      </button>
+                    ) : c.label}
+                  </th>
                 ))}
                 <th className="border-b border-line w-1" />
               </tr>
             </thead>
             <tbody>
               {list.map((row) => (
-                <tr key={row.id}>
+                <tr key={row.id} aria-selected={config.bulk && allowed ? selected.has(row.id) : undefined}>
+                  {config.bulk && allowed ? (
+                    <td className="cn-cell-check">
+                      <input
+                        type="checkbox"
+                        className="size-5 align-middle accent-[var(--cn-accent)]"
+                        aria-label={`Select ${rowName(row)}`}
+                        checked={selected.has(row.id)}
+                        onChange={(e) => setSelected((cur) => { const next = new Set(cur); if (e.target.checked) next.add(row.id); else next.delete(row.id); return next; })}
+                      />
+                    </td>
+                  ) : null}
                   {config.columns.map((c) => (
-                    <td key={c.label} className="px-3 py-2 align-top">{c.render(row, rel)}</td>
+                    <td key={c.label} data-label={c.label} className="px-3 py-2 align-top">{c.render(row, rel)}</td>
                   ))}
                   <td className="px-3 py-2 whitespace-nowrap text-end">
                     {allowed ? (
                       <>
-                        <button className="underline me-3" onClick={() => { setErrors({}); setEditing(structuredClone(row) as unknown as Record<string, unknown>); }}>Edit</button>
+                        <button className="underline me-3" aria-label={`Edit ${rowName(row)}`} onClick={() => open(structuredClone(row) as unknown as Record<string, unknown>)}>Edit</button>
                         <button className="underline text-danger" onClick={() => void remove(row)}>Delete</button>
                       </>
                     ) : null}
@@ -193,7 +315,7 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
       )}
 
       {editing ? (
-        <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex justify-end" role="dialog" aria-modal="true" aria-label={`Edit ${config.singular}`} onKeyDown={(e) => e.key === "Escape" && setEditing(null)}>
+        <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex justify-end" role="dialog" aria-modal="true" aria-label={`Edit ${config.singular}`} onKeyDown={(e) => e.key === "Escape" && close()}>
           <form
             className="cn-drawer w-full max-w-xl h-full overflow-y-auto p-6 md:p-8 !pb-0"
             onSubmit={(e) => {
@@ -203,7 +325,7 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
           >
             <div className="flex items-center justify-between mb-6">
               <h2 className="cn-display cn-display-md">{(rows ?? []).some((r) => r.id === editing.id) ? "Edit" : "New"} {config.singular.toLowerCase()}</h2>
-              <button type="button" className="min-h-11 px-3" onClick={() => setEditing(null)} aria-label="Close"><Icon name="close" /></button>
+              <button type="button" autoFocus className="min-h-11 px-3" onClick={close} aria-label="Close"><Icon name="close" /></button>
             </div>
             {config.fields.map((f) => (
               <FieldInput key={f.key} f={f} form={editing} set={set} error={errors[f.key]} />
@@ -211,11 +333,63 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
             {errors._ ? <p role="alert" className="text-danger text-sm mb-4 whitespace-pre-line">{errors._}</p> : null}
             <div className="flex gap-2 sticky bottom-0 bg-bg pt-4 pb-6 md:pb-8 border-t border-line">
               <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
-              <Button onClick={() => setEditing(null)}>Cancel</Button>
+              {!(rows ?? []).some((r) => r.id === editing.id) ? <Button disabled={busy} onClick={() => void save(true)}>Save and add another</Button> : null}
+              <Button onClick={close}>Cancel</Button>
             </div>
           </form>
         </div>
       ) : null}
+      {names && config.translate && rows ? <NamesSheet table={config.table} field={config.translate} rows={rows as never} title={config.title} onClose={() => setNames(false)} /> : null}
+      {bulk != null && config.bulk?.[bulk] ? <BulkPanel config={config} index={bulk} rows={picked} onClose={(done) => { setBulk(null); if (done) setSelected(new Set()); }} /> : null}
+    </div>
+  );
+}
+
+function rowName(row: unknown): string {
+  const r = row as { name?: LocalizedText; fullName?: LocalizedText; title?: LocalizedText; code?: string; date?: string };
+  return lt(r.fullName ?? r.name ?? r.title, "en") || r.code || r.date || "";
+}
+
+/** Set one field on every selected record. Nothing else on the records changes. */
+function BulkPanel<T extends { id: string }>({ config, index, rows, onClose }: { config: EntityConfig<T>; index: number; rows: T[]; onClose: (done: boolean) => void }) {
+  const { bump, toast } = useAdmin();
+  const { field, label, keys = [field.key], initial = {} } = config.bulk![index]!;
+  const [form, setForm] = useState<Record<string, unknown>>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const apply = async () => {
+    const patch = Object.fromEntries(keys.map((k) => [k, form[k] ?? null]));
+    const next = rows.map((r) => ({ ...r, ...patch }));
+    const bad = next.map((r) => config.schema.safeParse(r)).find((x) => !x.success);
+    if (bad?.error) return setError(bad.error.issues[0]?.message.replace(/_/g, " ") ?? "Check the value.");
+    setBusy(true);
+    try {
+      await getAdminSource().upsertMany(config.table, next);
+      toast(`${rows.length} ${rows.length === 1 ? config.singular.toLowerCase() : config.title.toLowerCase()} updated`);
+      bump();
+      onClose(true);
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[2px] flex justify-end" role="dialog" aria-modal="true" aria-label={label} onKeyDown={(e) => e.key === "Escape" && onClose(false)}>
+      <form className="cn-drawer w-full max-w-xl h-full overflow-y-auto p-6 md:p-8 !pb-0" onSubmit={(e) => { e.preventDefault(); void apply(); }}>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="cn-display cn-display-md">{label}</h2>
+          <button type="button" autoFocus className="min-h-11 px-3" onClick={() => onClose(false)} aria-label="Close"><Icon name="close" /></button>
+        </div>
+        <p className="text-sm text-muted mb-5">
+          Replaces the current value on {rows.length} selected: {rows.slice(0, 4).map(rowName).join(", ")}{rows.length > 4 ? ` and ${rows.length - 4} more` : ""}.
+        </p>
+        <FieldInput f={field} form={form} set={(k, v) => setForm((f) => ({ ...f, [k]: v }))} />
+        {error ? <p role="alert" className="text-danger text-sm mb-4">{error}</p> : null}
+        <div className="flex gap-2 sticky bottom-0 bg-bg pt-4 pb-6 md:pb-8 border-t border-line">
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : `Apply to ${rows.length}`}</Button>
+          <Button onClick={() => onClose(false)}>Cancel</Button>
+        </div>
+      </form>
     </div>
   );
 }

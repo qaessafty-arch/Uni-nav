@@ -36,7 +36,7 @@ export default function VerificationPage() {
     }).filter((i) => i.severity === "error" && i.code !== "EDGE_UNKNOWN_NODE"); // cross-building edges point outside this subset
     const noPlan = floors.filter((f) => !b.mapElements.some((e) => e.floorId === f.id));
     const checks = [
-      { ok: !!bld.overview, label: "Placed on the campus map", href: "/campus-map" },
+      { ok: !!bld.geo || !!bld.overview, label: "Placed on the campus map", href: "/real-map" },
       { ok: floors.length > 0, label: "Has floors", href: "/floors" },
       { ok: floors.length > 0 && noPlan.length === 0, label: noPlan.length ? `Floor plan missing on ${noPlan.length} floor(s)` : "Every floor has a plan", href: "/map-editor" },
       { ok: issues.length === 0, label: issues.length ? `${issues.length} map error(s)` : "No map errors", href: "/map-editor" },
@@ -47,7 +47,7 @@ export default function VerificationPage() {
   });
 
   const setStatus = async (bld: Building, rooms: Room[], status: "verified" | "unverified") => {
-    if (status === "verified" && !window.confirm(`Confirm that ${bld.code} and its ${rooms.length} rooms were checked on site against the real building?`)) return;
+    if (status === "verified" && !window.confirm(`Confirm that ${lt(bld.name, "en")} and its ${rooms.length} rooms were checked on site against the real building?`)) return;
     try {
       const src = getAdminSource();
       await src.upsert("buildings", { ...bld, dataStatus: status });
@@ -84,8 +84,8 @@ export default function VerificationPage() {
           {rows.map(({ bld, rooms, checks, ready, verifiedRooms }) => (
             <li key={bld.id} className="cn-panel p-5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mono font-semibold">{bld.code}</span>
-                <span className="font-medium">{lt(bld.name, "en")}</span>
+                <span className="font-semibold">{lt(bld.name, "en")}</span>
+                <span className="mono text-xs text-muted">{bld.code}</span>
                 <span className="ms-auto">
                   {bld.dataStatus === "verified" ? <Badge tone="accent">Verified</Badge> : bld.dataStatus === "demo" ? <Badge tone="warn">Demo</Badge> : <Badge>Unverified</Badge>}
                 </span>
