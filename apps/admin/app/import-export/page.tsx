@@ -43,7 +43,7 @@ export default function ImportExportPage() {
     } catch {
       return setPlan({ rows: {}, errors: ["Not valid JSON."] });
     }
-    if (json.format !== "campusnav.bundle" || json.schemaVersion !== 1) return setPlan({ rows: {}, errors: ["Not a CAMPUS NAV bundle (format/schemaVersion mismatch)."] });
+    if (json.format !== "campusnav.bundle" || json.schemaVersion !== 1) return setPlan({ rows: {}, errors: ["Not a UNI NAV bundle (format/schemaVersion mismatch)."] });
     const errors: string[] = [];
     const rows: Plan["rows"] = {};
     for (const [table, key] of BUNDLE_TABLES) {

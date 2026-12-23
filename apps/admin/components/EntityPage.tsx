@@ -1,10 +1,13 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import type { ZodType } from "zod";
-import { lt, normalizeSearch, type EntityTable, type LocalizedText, type Permission } from "@campusnav/core";
+import { lt, normalizeSearch, type Building, type Campus, type EntityTable, type LocalizedText, type OpeningHours, type Permission } from "@campusnav/core";
 import { errorMessage, getAdminSource, newId, useAdmin, useTable } from "@/lib/admin";
 import { Badge, Button, EmptyState, ErrorState, PageTitle, Spinner } from "./ui";
 import { Field, LocalizedInput, OfficeHoursInput, inputCls } from "./Form";
+import { CampusCanvas, type Rect } from "./CampusCanvas";
+import { HoursInput, IdentityInput } from "./BuildingIdentity";
+import { Icon } from "./Icon";
 
 export type FieldDef =
   | { key: string; label: string; type: "text" | "email" | "url"; required?: boolean; hint?: string }
@@ -15,7 +18,9 @@ export type FieldDef =
   | { key: string; label: string; type: "relation"; table: EntityTable; display: (row: Record<string, unknown>) => string; nullable?: boolean; filter?: (row: Record<string, unknown>, form: Record<string, unknown>) => boolean }
   | { key: string; label: string; type: "date" | "time" | "datetime" }
   | { key: string; label: string; type: "officeHours" }
-  | { key: string; label: string; type: "rect" };
+  | { key: string; label: string; type: "rect" }
+  | { key: string; label: string; type: "identity" }
+  | { key: string; label: string; type: "hours" };
 
 export interface EntityConfig<T extends { id: string }> {
   table: EntityTable;
@@ -198,7 +203,7 @@ export function EntityPage<T extends { id: string; universityId: string }>({ con
           >
             <div className="flex items-center justify-between mb-6">
               <h2 className="cn-display cn-display-md">{(rows ?? []).some((r) => r.id === editing.id) ? "Edit" : "New"} {config.singular.toLowerCase()}</h2>
-              <button type="button" className="min-h-11 px-3" onClick={() => setEditing(null)} aria-label="Close">×</button>
+              <button type="button" className="min-h-11 px-3" onClick={() => setEditing(null)} aria-label="Close"><Icon name="close" /></button>
             </div>
             {config.fields.map((f) => (
               <FieldInput key={f.key} f={f} form={editing} set={set} error={errors[f.key]} />
@@ -283,19 +288,24 @@ function FieldInput({ f, form, set, error }: { f: FieldDef; form: Record<string,
           <OfficeHoursInput value={(v as never) ?? []} onChange={(x) => set(f.key, x)} />
         </Field>
       );
-    case "rect": {
-      const r = (v as { x: number; y: number; w: number; h: number } | null) ?? null;
+    case "identity":
       return (
-        <Field label={f.label} error={error} hint="Footprint on the campus overview map (map units). Leave empty to hide.">
-          <div className="grid grid-cols-4 gap-1">
-            {(["x", "y", "w", "h"] as const).map((k) => (
-              <input key={k} type="number" placeholder={k} aria-label={k} value={r ? r[k] : ""} onChange={(e) => set(f.key, { ...(r ?? { x: 0, y: 0, w: 100, h: 100 }), [k]: Number(e.target.value) })} className={inputCls} />
-            ))}
-          </div>
-          {r ? <button type="button" className="text-xs underline mt-1" onClick={() => set(f.key, null)}>Clear</button> : null}
+        <Field label={f.label} error={error}>
+          <IdentityInput form={form} set={set} />
         </Field>
       );
-    }
+    case "hours":
+      return (
+        <Field label={f.label} error={error}>
+          <HoursInput value={(v as OpeningHours | null) ?? null} onChange={(x) => set(f.key, x)} />
+        </Field>
+      );
+    case "rect":
+      return (
+        <Field label={f.label} error={error} hint="Draw where this building is on the campus map. You can also place all buildings at once on the Campus map page.">
+          <FootprintPicker form={form} value={(v as Rect | null) ?? null} onChange={(r) => set(f.key, r)} />
+        </Field>
+      );
   }
 }
 
@@ -305,4 +315,39 @@ export function L({ v }: { v: unknown }) {
 
 export function StatusBadge({ status }: { status: string }) {
   return status === "demo" ? <Badge tone="warn">demo</Badge> : status === "verified" ? <Badge tone="accent">verified</Badge> : <Badge>unverified</Badge>;
+}
+
+/** Building footprint picker: the campus picture with other buildings, draw/move/resize this one. */
+function FootprintPicker({ form, value, onChange }: { form: Record<string, unknown>; value: Rect | null; onChange: (r: Rect | null) => void }) {
+  const { rows: campuses } = useTable<Campus>("campuses");
+  const { rows: buildings } = useTable<Building>("buildings");
+  const [draw, setDraw] = useState(!value);
+  const campus = campuses?.find((c) => c.id === form.campusId);
+  if (!form.campusId) return <p className="text-sm text-muted">Choose the campus first.</p>;
+  if (!campus) return <Spinner label="Loading map…" />;
+  const id = String(form.id);
+  const others = (buildings ?? []).filter((b) => b.campusId === campus.id && b.id !== id);
+  return (
+    <div className="space-y-2">
+      <CampusCanvas
+        width={campus.overviewWidth ?? 1000}
+        height={campus.overviewHeight ?? 700}
+        imageUrl={campus.overviewImageUrl}
+        buildings={[...others.map((b) => ({ id: b.id, code: b.code, name: lt(b.name, "en"), overview: b.overview ?? null })), { id, code: String(form.code || "NEW"), name: "", overview: value }]}
+        selectedId={id}
+        onSelect={() => {}}
+        onChange={(_, r) => onChange(r)}
+        drawMode={draw}
+        onDrawDone={() => setDraw(false)}
+        height_="320px"
+      />
+      <div className="flex flex-wrap gap-2 items-center text-xs">
+        <Button className="!min-h-9" variant={draw ? "primary" : "secondary"} aria-pressed={draw} onClick={() => setDraw(!draw)}>
+          {value ? "Redraw" : "Draw footprint"}
+        </Button>
+        {value ? <Button className="!min-h-9" variant="danger" onClick={() => onChange(null)}>Remove from map</Button> : null}
+        <span className="text-muted">{draw ? "Drag on the map to outline the building." : value ? "Drag to move · handles to resize" : "Not on the campus map"}</span>
+      </div>
+    </div>
+  );
 }

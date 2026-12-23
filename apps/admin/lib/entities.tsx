@@ -1,4 +1,5 @@
 "use client";
+import { BuildingMark } from "@/components/BuildingIdentity";
 import {
   announcementSchema,
   buildingSchema,
@@ -45,9 +46,11 @@ export const campusConfig: EntityConfig<Campus> = {
     { key: "overviewWidth", label: "Overview map width (units)", type: "number" },
     { key: "overviewHeight", label: "Overview map height (units)", type: "number" },
   ],
+  intro: "Add the campus picture and place buildings on it from Campus map.",
   columns: [
     { label: "Name", render: (r) => <L v={r.name} /> },
     { label: "Overview", render: (r) => (r.overviewWidth ? `${r.overviewWidth} × ${r.overviewHeight}` : "—") },
+    { label: "Picture", render: (r) => (r.overviewImageUrl ? <Badge tone="accent">yes</Badge> : <Badge>none</Badge>) },
   ],
   searchText: (r) => `${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
   defaults: () => ({ name: { en: "" }, overviewWidth: 1000, overviewHeight: 700 }),
@@ -64,17 +67,21 @@ export const buildingConfig: EntityConfig<Building> = {
     { key: "code", label: "Code", type: "text", required: true, hint: "Short unique code, e.g. ENG" },
     { key: "name", label: "Name", type: "localized", required: true },
     { key: "description", label: "Description", type: "localized", multiline: true },
-    { key: "overview", label: "Campus footprint", type: "rect" },
+    { key: "icon", label: "Logo, icon and colour", type: "identity" },
+    { key: "hours", label: "Opening hours", type: "hours" },
+    { key: "overview", label: "Location on campus map", type: "rect" },
     status,
   ],
   columns: [
+    { label: "", render: (r) => <BuildingMark b={r} size={32} /> },
     { label: "Code", render: (r) => <Code>{r.code}</Code> },
     { label: "Name", render: (r) => <L v={r.name} /> },
     { label: "Campus", render: (r, rel) => <L v={rel("campuses", r.campusId)?.name} /> },
+    { label: "Hours", render: (r) => (r.hours && Object.keys(r.hours).length ? `${Object.keys(r.hours).length} days` : "—") },
     { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} /> },
   ],
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
-  defaults: () => ({ name: { en: "" }, code: "", dataStatus: "unverified", overview: null }),
+  defaults: () => ({ name: { en: "" }, code: "", dataStatus: "unverified", overview: null, icon: "building", color: "#1D4ED8", logoUrl: null, hours: null }),
   sort: (a, b) => a.code.localeCompare(b.code),
 };
 
@@ -121,6 +128,7 @@ export const roomConfig: EntityConfig<Room> = {
     { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true },
     { key: "capacity", label: "Capacity", type: "number" },
     { key: "entranceNodeId", label: "Entrance node", type: "relation", table: "navigation_nodes", nullable: true, display: (r) => `${(r.kind as string).replace("_", " ")} @ ${Math.round(r.x as number)},${Math.round(r.y as number)} ${lt(r.label as LocalizedText, "en")}`, filter: (r, f) => r.floorId === f.floorId && (r.kind === "room_entrance" || r.kind === "corridor") },
+    { key: "gender", label: "For (toilets and prayer rooms)", type: "select", nullable: true, options: [{ value: "male", label: "Men" }, { value: "female", label: "Women" }, { value: "all", label: "Everyone (shared)" }] },
     { key: "accessible", label: "Step-free access", type: "boolean" },
     status,
   ],
@@ -128,12 +136,12 @@ export const roomConfig: EntityConfig<Room> = {
     { label: "Code", render: (r) => <Code>{r.code}</Code> },
     { label: "Name", render: (r) => <L v={r.name} /> },
     { label: "Building / floor", render: (r, rel) => <span className="mono text-xs">{String(rel("buildings", r.buildingId)?.code ?? "?")} · L{String(rel("floors", r.floorId)?.level ?? "?")}</span> },
-    { label: "Type", render: (r) => r.type.replace("_", " ") },
+    { label: "Type", render: (r) => `${r.type.replace("_", " ")}${r.gender ? ` · ${r.gender === "male" ? "men" : r.gender === "female" ? "women" : "everyone"}` : ""}` },
     { label: "Routing", render: (r) => (r.entranceNodeId ? <Badge tone="accent">entrance</Badge> : <Badge tone="danger">no entrance</Badge>) },
     { label: "Status", render: (r) => <StatusBadge status={r.dataStatus} /> },
   ],
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""} ${r.type}`,
-  defaults: () => ({ name: { en: "" }, code: "", type: "classroom", accessible: true, dataStatus: "unverified", entranceNodeId: null, departmentId: null, capacity: null }),
+  defaults: () => ({ name: { en: "" }, code: "", type: "classroom", accessible: true, dataStatus: "unverified", entranceNodeId: null, departmentId: null, capacity: null, gender: null }),
   sort: (a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }),
 };
 
@@ -148,14 +156,16 @@ export const departmentConfig: EntityConfig<Department> = {
     { key: "name", label: "Name", type: "localized", required: true },
     { key: "college", label: "College / faculty", type: "localized" },
     { key: "buildingId", label: "Main building", type: "relation", table: "buildings", display: (r) => `${r.code} — ${name(r)}`, nullable: true },
+    { key: "programYears", label: "Programme length (years)", type: "number", hint: "Bachelor = 4 by default; students can be years 1 to this." },
   ],
   columns: [
     { label: "Code", render: (r) => <Code>{r.code}</Code> },
     { label: "Name", render: (r) => <L v={r.name} /> },
     { label: "College", render: (r) => <L v={r.college} /> },
+    { label: "Years", render: (r) => <span className="mono">{r.programYears ?? 4}</span> },
   ],
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
-  defaults: () => ({ name: { en: "" }, code: "", college: null, buildingId: null }),
+  defaults: () => ({ name: { en: "" }, code: "", college: null, buildingId: null, programYears: 4 }),
 };
 
 export const lecturerConfig: EntityConfig<Lecturer> = {
@@ -198,6 +208,7 @@ export const courseConfig: EntityConfig<Course> = {
     { key: "name", label: "Name", type: "localized", required: true },
     { key: "departmentId", label: "Department", type: "relation", table: "departments", display: name, nullable: true },
     { key: "credits", label: "Credits", type: "number", step: 0.5 },
+    { key: "repsCanUpload", label: "Class reps may upload lecture materials", type: "boolean" },
     { key: "description", label: "Description", type: "localized", multiline: true },
   ],
   columns: [
@@ -207,7 +218,7 @@ export const courseConfig: EntityConfig<Course> = {
     { label: "Credits", render: (r) => r.credits ?? "—" },
   ],
   searchText: (r) => `${r.code} ${r.name.en} ${r.name.ckb ?? ""} ${r.name.ar ?? ""}`,
-  defaults: () => ({ name: { en: "" }, code: "", departmentId: null, credits: null, description: null }),
+  defaults: () => ({ name: { en: "" }, code: "", departmentId: null, credits: null, description: null, repsCanUpload: true }),
   sort: (a, b) => a.code.localeCompare(b.code),
 };
 
@@ -266,17 +277,19 @@ export const announcementConfig: EntityConfig<Announcement> = {
     { key: "title", label: "Title", type: "localized", required: true },
     { key: "body", label: "Body", type: "localized", required: true, multiline: true },
     { key: "priority", label: "Priority", type: "select", options: [{ value: "normal", label: "Normal" }, { value: "important", label: "Important" }] },
+    { key: "groupId", label: "Only for class (leave empty for everyone)", type: "relation", table: "student_groups", display: (r) => `${r.code} — ${name(r)}`, nullable: true },
     { key: "publishedAt", label: "Publish at", type: "datetime" },
     { key: "expiresAt", label: "Expires at", type: "datetime" },
   ],
   columns: [
     { label: "Title", render: (r) => <L v={r.title} /> },
     { label: "Priority", render: (r) => (r.priority === "important" ? <Badge tone="warn">important</Badge> : "normal") },
+    { label: "Audience", render: (r, rel) => (r.groupId ? <Badge tone="accent">{String(rel("student_groups", r.groupId)?.code ?? "class")}</Badge> : "everyone") },
     { label: "Published", render: (r) => <span className="mono text-xs">{r.publishedAt.slice(0, 16).replace("T", " ")}</span> },
     { label: "Expires", render: (r) => <span className="mono text-xs">{r.expiresAt ? r.expiresAt.slice(0, 16).replace("T", " ") : "—"}</span> },
   ],
   searchText: (r) => `${r.title.en} ${r.body.en}`,
-  defaults: () => ({ title: { en: "" }, body: { en: "" }, priority: "normal", publishedAt: new Date().toISOString(), expiresAt: null }),
+  defaults: () => ({ title: { en: "" }, body: { en: "" }, priority: "normal", publishedAt: new Date().toISOString(), expiresAt: null, groupId: null }),
   sort: (a, b) => b.publishedAt.localeCompare(a.publishedAt),
 };
 

@@ -1,10 +1,10 @@
-/* CAMPUS NAV service worker.
+/* UNI NAV service worker.
  * - Static build assets (/_next/static, fonts, icons): cache-first (immutable, hashed).
  * - Page navigations: network-first, falling back to the cached page, then /offline.
  * - API calls are never cached (checkpoint resolution must hit the backend).
  * Campus data itself is cached by the app in localStorage with a timestamp.
  */
-const VERSION = "campusnav-v1";
+const VERSION = "campusnav-v3";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = ["/", "/offline", "/map", "/timetable", "/lecturers", "/scan", "/settings", "/manifest.webmanifest", "/icons/icon-192.png"];

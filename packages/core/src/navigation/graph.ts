@@ -1,4 +1,5 @@
 import type { Floor, NavEdge, NavEdgeKind, NavNode } from "../model/types";
+import { polylineLengthM } from "../map/geo";
 
 export interface GraphEdge {
   edge: NavEdge;
@@ -45,7 +46,7 @@ export function buildGraph(nodes: NavNode[], edges: NavEdge[], floors: Floor[]):
       rejectedEdges.push({ edge, reason: "self_loop" });
       continue;
     }
-    const distanceM = edge.distanceM ?? planarDistanceM(from, to, floorMap);
+    const distanceM = edge.distanceM ?? planarDistanceM(from, to, floorMap) ?? (edge.geometry && edge.geometry.length >= 2 ? polylineLengthM(edge.geometry) : null);
     if (distanceM == null || !Number.isFinite(distanceM) || distanceM < 0) {
       rejectedEdges.push({ edge, reason: "unknown_distance" });
       continue;
@@ -69,6 +70,11 @@ export interface RouteOptions {
    * route — reported distances stay physical.
    */
   kindPenaltyM?: Partial<Record<NavEdgeKind, number>>;
+  /**
+   * Cost multiplier per edge kind (≥ 1), e.g. outdoor × 4 to prefer indoor
+   * routes in summer heat. Only affects the choice of route.
+   */
+  kindCostFactor?: Partial<Record<NavEdgeKind, number>>;
 }
 
 export function edgeUsable(e: NavEdge, opts: NormalizedOptions): boolean {
@@ -86,6 +92,7 @@ export interface NormalizedOptions {
   avoidEdgeKinds: Set<NavEdgeKind>;
   allowedRestrictions: Set<string>;
   kindPenaltyM: Partial<Record<NavEdgeKind, number>>;
+  kindCostFactor: Partial<Record<NavEdgeKind, number>>;
 }
 
 export function normalizeOptions(o: RouteOptions = {}): NormalizedOptions {
@@ -95,5 +102,6 @@ export function normalizeOptions(o: RouteOptions = {}): NormalizedOptions {
     avoidEdgeKinds: new Set(o.avoidEdgeKinds ?? []),
     allowedRestrictions: new Set(o.allowedRestrictions ?? []),
     kindPenaltyM: o.kindPenaltyM ?? {},
+    kindCostFactor: o.kindCostFactor ?? {},
   };
 }

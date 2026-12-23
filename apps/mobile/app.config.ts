@@ -1,11 +1,11 @@
 import type { ExpoConfig } from "expo/config";
 
 /**
- * CAMPUS NAV native app (Android + iOS). Values marked PLACEHOLDER must be set
+ * UNI NAV native app (Android + iOS). Values marked PLACEHOLDER must be set
  * before store submission — see docs/MOBILE.md.
  */
 const config: ExpoConfig = {
-  name: "CAMPUS NAV",
+  name: "UNI NAV",
   slug: "campus-nav",
   scheme: "campusnav",
   version: "0.1.0",
@@ -17,7 +17,7 @@ const config: ExpoConfig = {
     bundleIdentifier: "com.nulltech.campusnav",
     supportsTablet: true,
     infoPlist: {
-      NSCameraUsageDescription: "The camera is used only to scan CAMPUS NAV QR checkpoints so the app knows where you are inside a building.",
+      NSCameraUsageDescription: "The camera is used only to scan UNI NAV QR checkpoints so the app knows where you are inside a building.",
     },
     // Universal links for printed QR codes (https://<host>/q/<token>). PLACEHOLDER host.
     associatedDomains: process.env.CAMPUSNAV_LINK_HOST ? [`applinks:${process.env.CAMPUSNAV_LINK_HOST}`] : [],
@@ -37,7 +37,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-localization",
     ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 160, backgroundColor: "#0B0C0D", resizeMode: "contain" }],
-    ["expo-camera", { cameraPermission: "The camera is used only to scan CAMPUS NAV QR checkpoints.", microphonePermission: false, recordAudioAndroid: false }],
+    ["expo-camera", { cameraPermission: "The camera is used only to scan UNI NAV QR checkpoints.", microphonePermission: false, recordAudioAndroid: false }],
     ["expo-notifications", { color: "#2BFF88" }],
     "expo-font",
   ],

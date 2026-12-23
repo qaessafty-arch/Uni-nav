@@ -59,7 +59,9 @@ export type Permission =
   | "data.import"
   | "data.export"
   | "public.read"
-  | "student.personal";
+  | "student.personal"
+  | "report.manage"
+  | "student.verify";
 
 const ADMIN_SET: Permission[] = [
   "university.update",
@@ -82,6 +84,8 @@ const ADMIN_SET: Permission[] = [
   "data.export",
   "public.read",
   "student.personal",
+  "report.manage",
+  "student.verify",
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -97,6 +101,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "data.export",
     "public.read",
     "student.personal",
+    "report.manage",
+    "student.verify",
   ],
   lecturer: ["lecturer.self_update", "public.read", "student.personal"],
   student: ["public.read", "student.personal"],

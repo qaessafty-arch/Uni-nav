@@ -10,6 +10,7 @@ import type {
   Building,
   Campus,
   CampusBundle,
+  Closure,
   Course,
   Department,
   Floor,
@@ -64,13 +65,14 @@ export const demoUniversity: University = {
   shortName: "DEMO",
   dataStatus: "demo",
   published: true,
-  branding: { primaryColor: "#2BFF88", logoUrl: null, productName: "DEMO NAV" },
+  branding: { primaryColor: "#1D4ED8", logoUrl: null, productName: "DEMO NAV" },
   settings: {
     timezone: "Asia/Baghdad",
     weekendDays: [5, 6],
     defaultLocale: "en",
     enabledLocales: ["en", "ckb", "ar"],
-    timetableVisibility: "public",
+    timetableVisibility: "members",
+    studentEmailDomains: ["students.demo.example"],
     walkingSpeedMps: 1.2,
     accessibleWalkingSpeedMps: 0.8,
     stairsSecondsPerFloor: 20,
@@ -87,11 +89,18 @@ export const demoCampuses: Campus[] = [
     description: T("Fictional campus used for demonstration only."),
     overviewWidth: 1000,
     overviewHeight: 700,
+    // Pilot preview: centre the real map on the Salahaddin University-Erbil main campus as recorded in
+    // OpenStreetMap (way 686923804). The fictional demo buildings are NOT placed on the real map.
+    geo: { center: [44.0249844, 36.1439009], zoom: 16, source: "OpenStreetMap — Salahaddin University-Erbil main campus (pilot preview location)" },
   },
 ];
 
+/** Demo opening hours (not real): Sunday–Thursday 07:00–17:00. */
+const WEEKDAY_7_TO_17 = { "0": [["07:00", "17:00"]], "1": [["07:00", "17:00"]], "2": [["07:00", "17:00"]], "3": [["07:00", "17:00"]], "4": [["07:00", "17:00"]] } as Building["hours"] & object;
 const ENG = did("demo-building-eng");
 const SCI = did("demo-building-sci");
+const LIB = did("demo-building-lib");
+const CAF = did("demo-building-caf");
 export const demoBuildings: Building[] = [
   {
     id: ENG,
@@ -101,6 +110,9 @@ export const demoBuildings: Building[] = [
     name: T("Demo Engineering Building", "بینای ئەندازیاریی نموونە", "مبنى الهندسة التجريبي"),
     description: T("Three-storey demonstration building with stairs and an elevator."),
     overview: { x: 120, y: 160, w: 360, h: 220 },
+    icon: "engineering",
+    color: "#1D4ED8",
+    hours: WEEKDAY_7_TO_17,
     dataStatus: "demo",
   },
   {
@@ -111,6 +123,37 @@ export const demoBuildings: Building[] = [
     name: T("Demo Science Building", "بینای زانستیی نموونە", "مبنى العلوم التجريبي"),
     description: T("Two-storey demonstration building connected to the Engineering building by an outdoor path."),
     overview: { x: 600, y: 300, w: 280, h: 200 },
+    icon: "science",
+    color: "#047857",
+    hours: WEEKDAY_7_TO_17,
+    dataStatus: "demo",
+  },
+  {
+    id: LIB,
+    universityId: U,
+    campusId: CAMPUS_ID,
+    code: "DEMO-LIB",
+    name: T("Demo Central Library", "کتێبخانەی ناوەندیی نموونە", "المكتبة المركزية التجريبية"),
+    description: T("Two-storey demonstration library, a separate building reached by outdoor paths."),
+    overview: { x: 600, y: 40, w: 300, h: 190 },
+    icon: "library",
+    color: "#6D28D9",
+    // Demo hours only: Sun–Thu 08:00–20:00, Sat 09:00–14:00, Fri closed.
+    hours: { "0": [["08:00", "20:00"]], "1": [["08:00", "20:00"]], "2": [["08:00", "20:00"]], "3": [["08:00", "20:00"]], "4": [["08:00", "20:00"]], "6": [["09:00", "14:00"]] },
+    dataStatus: "demo",
+  },
+  {
+    id: CAF,
+    universityId: U,
+    campusId: CAMPUS_ID,
+    code: "DEMO-CAF",
+    name: T("Demo Student Cafeteria", "کافتریای قوتابیانی نموونە", "كافتيريا الطلبة التجريبية"),
+    description: T("Single-storey demonstration cafeteria building."),
+    overview: { x: 170, y: 470, w: 260, h: 160 },
+    icon: "cafeteria",
+    color: "#B45309",
+    // Demo hours only: Sun–Thu 07:30–16:00 with a short cleaning break.
+    hours: { "0": [["07:30", "12:00"], ["12:30", "16:00"]], "1": [["07:30", "12:00"], ["12:30", "16:00"]], "2": [["07:30", "12:00"], ["12:30", "16:00"]], "3": [["07:30", "12:00"], ["12:30", "16:00"]], "4": [["07:30", "12:00"], ["12:30", "16:00"]] },
     dataStatus: "demo",
   },
 ];
@@ -167,8 +210,8 @@ function buildFloor(buildingKey: string, buildingId: string, buildingCode: strin
   floors.push({ id: floorId, universityId: U, buildingId, level, name: levelName(level), width: FLOOR_W, height: FLOOR_H, metersPerUnit: MPU, planAssetUrl: null });
 
   elements.push({ id: did(`${floorId}-corridor`), universityId: U, floorId, kind: "corridor", shape: { type: "rect", x: 40, y: 270, w: 920, h: 60 }, label: T("Corridor", "ڕاڕەو", "ممر") });
-  elements.push({ id: did(`${floorId}-stairs-el`), universityId: U, floorId, kind: "stairs", shape: { type: "rect", x: 40, y: 340, w: 60, h: 120 }, label: T("Stairs", "پەیژە", "درج") });
-  elements.push({ id: did(`${floorId}-lift-el`), universityId: U, floorId, kind: "elevator", shape: { type: "rect", x: 900, y: 340, w: 60, h: 80 }, label: T("Elevator", "بەرزکەرەوە", "مصعد") });
+  elements.push({ id: did(`${floorId}-stairs-el`), universityId: U, floorId, kind: "stairs", shape: { type: "rect", x: 40, y: 340, w: 60, h: 120 }, label: T("Stairs", "قادرمە", "درج") });
+  elements.push({ id: did(`${floorId}-lift-el`), universityId: U, floorId, kind: "elevator", shape: { type: "rect", x: 900, y: 340, w: 60, h: 80 }, label: T("Elevator", "مەسعەد", "مصعد") });
   elements.push({ id: did(`${floorId}-exit-el`), universityId: U, floorId, kind: "emergency_exit", shape: { type: "rect", x: 40, y: 140, w: 40, h: 60 }, label: T("Emergency exit", "دەرچەی فریاکەوتن", "مخرج طوارئ") });
 
   // Corridor spine
@@ -179,8 +222,8 @@ function buildFloor(buildingKey: string, buildingId: string, buildingCode: strin
   spine.push(east);
   for (let i = 0; i < spine.length - 1; i++) edge(spine[i]!, spine[i + 1]!, "corridor");
 
-  const stairs = node(`${floorId}-stairs`, floorId, 70, 400, "stairs", T(`${buildingCode} stairs`, "پەیژە", "الدرج"), `${buildingKey}-stairs`);
-  const lift = node(`${floorId}-lift`, floorId, 930, 380, "elevator", T(`${buildingCode} elevator`, "بەرزکەرەوە", "المصعد"), `${buildingKey}-lift`);
+  const stairs = node(`${floorId}-stairs`, floorId, 70, 400, "stairs", T(`${buildingCode} stairs`, "قادرمە", "الدرج"), `${buildingKey}-stairs`);
+  const lift = node(`${floorId}-lift`, floorId, 930, 380, "elevator", T(`${buildingCode} elevator`, "مەسعەد", "المصعد"), `${buildingKey}-lift`);
   edge(west, stairs, "corridor");
   edge(east, lift, "corridor");
 
@@ -212,7 +255,7 @@ function buildFloor(buildingKey: string, buildingId: string, buildingCode: strin
   });
 
   if (hasEntrance) {
-    const entrance = node(`${floorId}-entrance`, floorId, 500, 590, "building_entrance", T(`${buildingCode} main entrance`, "دەروازەی سەرەکی", "المدخل الرئيسي"));
+    const entrance = node(`${floorId}-entrance`, floorId, 500, 590, "building_entrance", T(`${buildingCode} main entrance`, "دەرگای سەرەکی", "المدخل الرئيسي"));
     const lobby = node(`${floorId}-lobby`, floorId, 500, CORRIDOR_Y, "corridor");
     // Splice lobby into the spine between 430 and 570
     const a = spine.find((n) => n.x === 430)!;
@@ -221,7 +264,7 @@ function buildFloor(buildingKey: string, buildingId: string, buildingCode: strin
     edge(a, lobby, "corridor");
     edge(lobby, b, "corridor");
     edge(lobby, entrance, "corridor");
-    elements.push({ id: did(`${floorId}-entrance-el`), universityId: U, floorId, kind: "entrance", shape: { type: "rect", x: 460, y: 560, w: 80, h: 40 }, label: T("Entrance", "دەروازە", "مدخل") });
+    elements.push({ id: did(`${floorId}-entrance-el`), universityId: U, floorId, kind: "entrance", shape: { type: "rect", x: 460, y: 560, w: 80, h: 40 }, label: T("Entrance", "دەرگا", "مدخل") });
   }
   return { floorId, stairs, lift, nodes: spine };
 }
@@ -242,9 +285,9 @@ const R = (code: string, en: string, type: RoomType, dept?: string, capacity?: n
 const engG = buildFloor("eng", ENG, "DEMO-ENG", 0, [
   R("G01", "Demo Lecture Hall G01", "lecture_hall", D_CE, 120, "هۆڵی وانەی G01", "قاعة المحاضرات G01"),
   R("G02", "Demo Classroom G02", "classroom", D_CE, 40),
-  R("G03", "Demo Student Services", "service", undefined, undefined, "خزمەتگوزاریی خوێندکاران", "خدمات الطلبة"),
-  R("G04", "Demo Cafeteria", "cafeteria", undefined, 80, "کافتریا", "الكافتيريا"),
-  R("G05", "Demo Library Annex", "library", undefined, 60, "کتێبخانە", "المكتبة"),
+  R("G03", "Demo Student Services", "service", undefined, undefined, "خزمەتگوزاریی قوتابیان", "خدمات الطلبة"),
+  R("G04", "Demo Classroom G04", "classroom", D_CE, 40),
+  R("G05", "Demo Classroom G05", "classroom", D_CE, 40),
   R("G06", "Demo Toilets G06", "toilet", undefined, undefined, "ئاودەست", "دورات المياه"),
   R("G07", "Demo Civil Lab G07", "laboratory", D_CE, 30, "تاقیگەی شارستانی", "مختبر المدني"),
   R("G08", "Demo Classroom G08", "classroom", D_CE, 40),
@@ -276,7 +319,7 @@ const eng2 = buildFloor("eng", ENG, "DEMO-ENG", 2, [
   R("206", "Demo Toilets 206", "toilet"),
   R("207", "Demo Lecture Hall 207", "lecture_hall", D_CE, 140),
   R("208", "Demo Lecturer Office 208", "office", D_CS),
-  R("209", "Demo Study Room 209", "library", undefined, 30),
+  R("209", "Demo Study Room 209", "other", undefined, 30),
   R("210", "Demo Room 210", "classroom", D_CS, 40),
   R("211", "Demo Room 211", "classroom", D_CE, 40),
   R("212", "Demo Meeting Room 212", "other", undefined, 12),
@@ -307,9 +350,44 @@ const sci1 = buildFloor("sci", SCI, "DEMO-SCI", 1, [
   null, null, null, null, null, null,
 ], false);
 
+// Library: ground, 1 — its own building.
+const libG = buildFloor("lib", LIB, "DEMO-LIB", 0, [
+  R("L001", "Demo Main Reading Hall", "library", undefined, 200, "هۆڵی سەرەکیی خوێندنەوە", "قاعة المطالعة الرئيسية"),
+  R("L002", "Demo Circulation Desk", "service", undefined, undefined, "مێزی خواستنی کتێب", "مكتب الإعارة"),
+  R("L003", "Demo E-Library", "library", undefined, 60, "کتێبخانەی ئەلیکترۆنی", "المكتبة الإلكترونية"),
+  R("L004", "Demo Group Study Room L004", "other", undefined, 10),
+  R("L005", "Demo Toilets L005", "toilet", undefined, undefined, "ئاودەست", "دورات المياه"),
+  R("L006", "Demo Group Study Room L006", "other", undefined, 10),
+  R("L007", "Demo Periodicals Room", "library", undefined, 40, "ژووری گۆڤارەکان", "قاعة الدوريات"),
+  R("L008", "Demo Prayer Room L008", "prayer_room", undefined, 15, "نوێژخانە", "مصلى"),
+  null,
+  R("L010", "Demo Librarian Office", "office"),
+  R("L011", "Demo Book Store L011", "storage"),
+  R("L012", "Demo Group Study Room L012", "other", undefined, 10),
+], true);
+const lib1 = buildFloor("lib", LIB, "DEMO-LIB", 1, [
+  R("L101", "Demo Quiet Reading Room", "library", undefined, 120, "ژووری خوێندنەوەی بێدەنگ", "قاعة المطالعة الهادئة"),
+  R("L102", "Demo Thesis Archive", "library", undefined, 20),
+  R("L103", "Demo Study Room L103", "other", undefined, 12),
+  R("L104", "Demo Study Room L104", "other", undefined, 12),
+  R("L105", "Demo Toilets L105", "toilet"),
+  null, null, null, null, null, null, null,
+], false);
+
+// Cafeteria: ground only — its own building.
+const cafG = buildFloor("caf", CAF, "DEMO-CAF", 0, [
+  R("C001", "Demo Main Cafeteria", "cafeteria", undefined, 250, "کافتریای سەرەکی", "الكافتيريا الرئيسية"),
+  R("C002", "Demo Coffee Corner", "cafeteria", undefined, 40, "گۆشەی قاوە", "ركن القهوة"),
+  R("C003", "Demo Food Court", "cafeteria", undefined, 120, "شوێنی خواردن", "ساحة الطعام"),
+  R("C004", "Demo Toilets C004", "toilet", undefined, undefined, "ئاودەست", "دورات المياه"),
+  R("C005", "Demo Prayer Room C005", "prayer_room", undefined, 25, "نوێژخانە", "مصلى"),
+  R("C006", "Demo Kitchen Store", "storage"),
+  null, null, null, null, null, null,
+], true);
+
 // Vertical connections. Stair lengths are demo configuration values, not measurements.
 const STAIR_FLIGHT_M = 12;
-for (const [a, b] of [[engG, eng1], [eng1, eng2], [sciG, sci1]] as const) {
+for (const [a, b] of [[engG, eng1], [eng1, eng2], [sciG, sci1], [libG, lib1]] as const) {
   edge(a.stairs, b.stairs, "stairs", { distanceM: STAIR_FLIGHT_M, accessible: false });
   edge(a.lift, b.lift, "elevator", { distanceM: 0, accessible: true });
 }
@@ -317,11 +395,26 @@ for (const [a, b] of [[engG, eng1], [eng1, eng2], [sciG, sci1]] as const) {
 // Outdoor path between building entrances (demo value).
 const engEntrance = nodes.find((n) => n.id === did(`${engG.floorId}-entrance`))!;
 const sciEntrance = nodes.find((n) => n.id === did(`${sciG.floorId}-entrance`))!;
+const libEntrance = nodes.find((n) => n.id === did(`${libG.floorId}-entrance`))!;
+const cafEntrance = nodes.find((n) => n.id === did(`${cafG.floorId}-entrance`))!;
+// Outdoor walkway network between building entrances. Demo lengths only — the
+// demo buildings are not placed on the real map, so these edges carry no
+// real-world geometry. Real campuses draw or import each walkway in the admin
+// "Walkways" page and the length is measured along the real path.
 edge(engEntrance, sciEntrance, "outdoor", { distanceM: 85, accessible: true });
+edge(engEntrance, cafEntrance, "outdoor", { distanceM: 70, accessible: true });
+edge(cafEntrance, sciEntrance, "outdoor", { distanceM: 110, accessible: true });
+edge(engEntrance, libEntrance, "outdoor", { distanceM: 140, accessible: true });
+// Short cut with steps: fastest on foot, skipped by step-free routes.
+edge(sciEntrance, libEntrance, "outdoor", { distanceM: 60, accessible: false });
 
 // Staff-only shortcut example (restricted edge) on ENG floor 1: from office 110 door straight to stairs.
 const office110Door = nodes.find((n) => n.id === did(`${did("eng-room-110")}-door`))!;
 edge(office110Door, eng1.stairs, "corridor", { restriction: "staff_only", distanceM: 4 });
+
+// Fictional: toilets alternate men's/women's; prayer rooms one men's, one women's, one shared.
+rooms.filter((r) => r.type === "toilet").forEach((r, i) => (r.gender = i % 2 === 0 ? "male" : "female"));
+rooms.filter((r) => r.type === "prayer_room").forEach((r, i) => (r.gender = (["male", "female", "all"] as const)[i % 3]));
 
 export const demoFloors = floors;
 export const demoRooms = rooms;
@@ -332,19 +425,21 @@ export const demoNavEdges = edges;
 // ─── Checkpoints ───────────────────────────────────────────────────────────
 // Tokens are fixed so printed demo QR sheets stay valid across reseeds.
 export const demoCheckpoints: QrCheckpoint[] = [
-  { id: did("cp-eng-main"), universityId: U, token: "DEMOengMainEntrance01", nodeId: engEntrance.id, label: T("Demo Engineering — main entrance", "دەروازەی سەرەکیی ئەندازیاری", "مدخل الهندسة الرئيسي"), status: "active", expiresAt: null },
-  { id: did("cp-eng-1-stairs"), universityId: U, token: "DEMOengFloor1Stairs01", nodeId: eng1.stairs.id, label: T("Demo Engineering — floor 1 stairs", "پەیژەی نهۆمی ١", "درج الطابق 1"), status: "active", expiresAt: null },
+  { id: did("cp-eng-main"), universityId: U, token: "DEMOengMainEntrance01", nodeId: engEntrance.id, label: T("Demo Engineering — main entrance", "دەرگای سەرەکیی ئەندازیاری", "مدخل الهندسة الرئيسي"), status: "active", expiresAt: null },
+  { id: did("cp-eng-1-stairs"), universityId: U, token: "DEMOengFloor1Stairs01", nodeId: eng1.stairs.id, label: T("Demo Engineering — floor 1 stairs", "قادرمەی نهۆمی ١", "درج الطابق 1"), status: "active", expiresAt: null },
   { id: did("cp-eng-2-mid"), universityId: U, token: "DEMOengFloor2Middle01", nodeId: eng2.nodes[3]!.id, label: T("Demo Engineering — floor 2 corridor", "ڕاڕەوی نهۆمی ٢", "ممر الطابق 2"), status: "active", expiresAt: null },
-  { id: did("cp-sci-main"), universityId: U, token: "DEMOsciMainEntrance01", nodeId: sciEntrance.id, label: T("Demo Science — main entrance", "دەروازەی سەرەکیی زانست", "مدخل العلوم الرئيسي"), status: "active", expiresAt: null },
+  { id: did("cp-sci-main"), universityId: U, token: "DEMOsciMainEntrance01", nodeId: sciEntrance.id, label: T("Demo Science — main entrance", "دەرگای سەرەکیی زانست", "مدخل العلوم الرئيسي"), status: "active", expiresAt: null },
+  { id: did("cp-lib-main"), universityId: U, token: "DEMOlibMainEntrance01", nodeId: libEntrance.id, label: T("Demo Library — main entrance", "دەرگای سەرەکیی کتێبخانە", "مدخل المكتبة الرئيسي"), status: "active", expiresAt: null },
+  { id: did("cp-caf-main"), universityId: U, token: "DEMOcafMainEntrance01", nodeId: cafEntrance.id, label: T("Demo Cafeteria — main entrance", "دەرگای سەرەکیی کافتریا", "مدخل الكافتيريا الرئيسي"), status: "active", expiresAt: null },
   { id: did("cp-disabled"), universityId: U, token: "DEMOdisabledCheckpoint", nodeId: eng1.lift.id, label: T("Demo disabled checkpoint"), status: "disabled", expiresAt: null },
   { id: did("cp-expired"), universityId: U, token: "DEMOexpiredCheckpoint1", nodeId: eng1.lift.id, label: T("Demo expired checkpoint"), status: "active", expiresAt: "2025-01-01T00:00:00Z" },
 ];
 
 // ─── Academic structure ────────────────────────────────────────────────────
 export const demoDepartments: Department[] = [
-  { id: D_CS, universityId: U, code: "DEMO-CS", name: T("Demo Department of Computing", "بەشی کۆمپیوتەری نموونە", "قسم الحاسوب التجريبي"), college: T("Demo College of Engineering", "کۆلێژی ئەندازیاریی نموونە", "كلية الهندسة التجريبية"), buildingId: ENG },
-  { id: D_CE, universityId: U, code: "DEMO-CE", name: T("Demo Department of Civil Engineering", "بەشی ئەندازیاریی شارستانیی نموونە", "قسم الهندسة المدنية التجريبي"), college: T("Demo College of Engineering", "کۆلێژی ئەندازیاریی نموونە", "كلية الهندسة التجريبية"), buildingId: ENG },
-  { id: D_PHY, universityId: U, code: "DEMO-PHY", name: T("Demo Department of Physics", "بەشی فیزیای نموونە", "قسم الفيزياء التجريبي"), college: T("Demo College of Science", "کۆلێژی زانستی نموونە", "كلية العلوم التجريبية"), buildingId: SCI },
+  { id: D_CS, universityId: U, code: "DEMO-CS", name: T("Demo Department of Computing", "بەشی کۆمپیوتەری نموونە", "قسم الحاسوب التجريبي"), college: T("Demo College of Engineering", "کۆلێژی ئەندازیاریی نموونە", "كلية الهندسة التجريبية"), buildingId: ENG, programYears: 4 },
+  { id: D_CE, universityId: U, code: "DEMO-CE", name: T("Demo Department of Civil Engineering", "بەشی ئەندازیاریی شارستانیی نموونە", "قسم الهندسة المدنية التجريبي"), college: T("Demo College of Engineering", "کۆلێژی ئەندازیاریی نموونە", "كلية الهندسة التجريبية"), buildingId: ENG, programYears: 4 },
+  { id: D_PHY, universityId: U, code: "DEMO-PHY", name: T("Demo Department of Physics", "بەشی فیزیای نموونە", "قسم الفيزياء التجريبي"), college: T("Demo College of Science", "کۆلێژی زانستی نموونە", "كلية العلوم التجريبية"), buildingId: SCI, programYears: 4 },
 ];
 
 const roomId = (b: "eng" | "sci", code: string) => did(`${b}-room-${code}`);
@@ -399,10 +494,19 @@ const G = (code: string, en: string, dept: string, stage: number): StudentGroup 
   stage,
 });
 export const demoGroups: StudentGroup[] = [
+  // Bachelor programmes are 4 years (stages 1–4).
   G("DEMO-CS-Y1-A", "Demo Computing — Stage 1, Group A", D_CS, 1),
   G("DEMO-CS-Y2-A", "Demo Computing — Stage 2, Group A", D_CS, 2),
+  G("DEMO-CS-Y3-A", "Demo Computing — Stage 3, Group A", D_CS, 3),
+  G("DEMO-CS-Y4-A", "Demo Computing — Stage 4, Group A", D_CS, 4),
   G("DEMO-CE-Y1-A", "Demo Civil — Stage 1, Group A", D_CE, 1),
+  G("DEMO-CE-Y2-A", "Demo Civil — Stage 2, Group A", D_CE, 2),
+  G("DEMO-CE-Y3-A", "Demo Civil — Stage 3, Group A", D_CE, 3),
+  G("DEMO-CE-Y4-A", "Demo Civil — Stage 4, Group A", D_CE, 4),
   G("DEMO-PHY-Y1-A", "Demo Physics — Stage 1, Group A", D_PHY, 1),
+  G("DEMO-PHY-Y2-A", "Demo Physics — Stage 2, Group A", D_PHY, 2),
+  G("DEMO-PHY-Y3-A", "Demo Physics — Stage 3, Group A", D_PHY, 3),
+  G("DEMO-PHY-Y4-A", "Demo Physics — Stage 4, Group A", D_PHY, 4),
 ];
 
 const SEM = did("sem-2026-fall");
@@ -448,6 +552,15 @@ export const demoTimetable: TimetableEntry[] = [
   // Physics stage 1
   TT("DEMO-PHY101", "DEMO-PHY-Y1-A", "d", roomId("sci", "S003"), 1, "08:30", "10:00"),
   TT("DEMO-PHY101", "DEMO-PHY-Y1-A", "f", roomId("sci", "S101"), 4, "08:30", "10:30", "lab"),
+  // Later stages (afternoons, so earlier examples keep their free slots)
+  TT("DEMO-CS210", "DEMO-CS-Y3-A", "a", roomId("eng", "201"), 2, "13:00", "14:30"),
+  TT("DEMO-CS201", "DEMO-CS-Y4-A", "b", roomId("eng", "207"), 4, "13:00", "14:30"),
+  TT("DEMO-CE220", "DEMO-CE-Y2-A", "e", roomId("eng", "G07"), 3, "13:00", "15:00", "lab"),
+  TT("DEMO-CE110", "DEMO-CE-Y3-A", "c", roomId("eng", "G01"), 4, "13:00", "14:30"),
+  TT("DEMO-CE220", "DEMO-CE-Y4-A", "e", roomId("eng", "G01"), 3, "13:00", "14:30"),
+  TT("DEMO-PHY101", "DEMO-PHY-Y2-A", "d", roomId("sci", "S003"), 3, "13:00", "14:30"),
+  TT("DEMO-PHY101", "DEMO-PHY-Y3-A", "f", roomId("sci", "S101"), 4, "13:00", "15:00", "lab"),
+  TT("DEMO-PHY101", "DEMO-PHY-Y4-A", "d", roomId("sci", "S003"), 4, "13:00", "14:30"),
 ];
 
 export const demoScheduleChanges: ScheduleChange[] = [
@@ -476,9 +589,9 @@ export const demoAnnouncements: Announcement[] = [
     universityId: U,
     title: T("This is a demonstration environment", "ئەمە ژینگەیەکی نموونەییە", "هذه بيئة تجريبية"),
     body: T(
-      "All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate CAMPUS NAV.",
-      "هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی CAMPUS NAV ن.",
-      "جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض CAMPUS NAV.",
+      "All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate UNI NAV.",
+      "هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی UNI NAV ن.",
+      "جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض UNI NAV.",
     ),
     publishedAt: "2026-09-01T08:00:00Z",
     expiresAt: null,
@@ -494,6 +607,22 @@ export const demoAnnouncements: Announcement[] = [
     priority: "normal",
   },
 ];
+
+/** Demo closure: the Science stairs (ground ↔ floor 1) close for repainting, starting 2 days after `now`. */
+export function demoClosures(now = new Date()): Closure[] {
+  const day = 86_400_000;
+  return [
+    {
+      id: did("closure-sci-stairs"),
+      universityId: U,
+      targetType: "edge",
+      targetId: did(`edge:${sciG.stairs.id}:${sci1.stairs.id}`),
+      reason: T("Demo: Science stairs closed for repainting — use the elevator", "نموونە: قادرمەی زانست بۆ بۆیەکردن داخراوە — مەسعەد بەکاربهێنە", "تجريبي: درج العلوم مغلق للطلاء — استخدم المصعد"),
+      startsAt: new Date(now.getTime() + 2 * day).toISOString(),
+      endsAt: new Date(now.getTime() + 9 * day).toISOString(),
+    },
+  ];
+}
 
 export function demoBundle(now = new Date()): CampusBundle {
   return {
@@ -517,8 +646,20 @@ export function demoBundle(now = new Date()): CampusBundle {
     timetable: demoTimetable,
     scheduleChanges: demoScheduleChanges,
     announcements: demoAnnouncements,
+    closures: demoClosures(now),
   };
 }
+
+// ─── Demo student roster (fictional) ──────────────────────────────────────
+/**
+ * Stand-in for the registration office's list. Fictional addresses on a
+ * reserved test domain; in demo mode no email is sent and the code is shown.
+ */
+export const DEMO_STUDENT_DOMAIN = "students.demo.example";
+export const DEMO_VERIFY_CODE = "246810";
+export const demoRoster: { email: string; departmentId: string; year: number }[] = (
+  [["cs", D_CS], ["ce", D_CE], ["phy", D_PHY]] as const
+).flatMap(([k, dept]) => [1, 2, 3, 4].map((year) => ({ email: `${k}${year}@${DEMO_STUDENT_DOMAIN}`, departmentId: dept, year })));
 
 // ─── Second fictional tenant (used to test isolation) ─────────────────────
 export const OTHER_UNIVERSITY_ID = did("other-demo-university");

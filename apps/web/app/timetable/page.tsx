@@ -4,7 +4,9 @@ import { addDays, isWeekend, lt, occurrencesForDates, weekDates, weekStartFor, z
 import { formatDate } from "@campusnav/i18n";
 import { Gate } from "@/components/Gate";
 import { LectureCard } from "@/components/LectureCard";
-import { Button, EmptyState, Notice, PageTitle, cx } from "@/components/ui";
+import { MajorYearPicker } from "@/components/MajorYearPicker";
+import { StudentOnly } from "@/components/StudentGate";
+import { Button, EmptyState, PageTitle, cx } from "@/components/ui";
 import { useApp } from "@/lib/store";
 
 export default function TimetablePage() {
@@ -20,24 +22,11 @@ export default function TimetablePage() {
         const anchor = addDays(today, view === "day" ? offset : offset * 7);
         const dates = view === "day" ? [anchor] : weekDates(anchor, weekStartFor(s.weekendDays));
         const occ = prefs.groupId ? occurrencesForDates(dates, bundle.timetable, bundle.scheduleChanges, { groupId: prefs.groupId }) : null;
-        const hidden = bundle.timetable.length === 0 && s.timetableVisibility === "members";
         return (
           <div className="max-w-3xl">
             <PageTitle>{t("timetable.title")}</PageTitle>
-            <div className="flex flex-col sm:flex-row gap-2 sm:items-center mb-4">
-              <label htmlFor="group" className="label-caps shrink-0">
-                {t("timetable.group")}
-              </label>
-              <select id="group" value={prefs.groupId ?? ""} onChange={(e) => setPrefs({ groupId: e.target.value || null })} className="flex-1 min-h-11 bg-surface border border-line-strong px-3">
-                <option value="">{t("timetable.chooseGroup")}</option>
-                {bundle.groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.code} — {lt(g.name, loc)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {hidden ? <Notice tone="info">{t("timetable.hidden")}</Notice> : null}
+            <StudentOnly then="/timetable">
+            <MajorYearPicker bundle={bundle} />
 
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <div className="cn-seg" role="tablist">
@@ -76,6 +65,7 @@ export default function TimetablePage() {
                 })}
               </div>
             )}
+            </StudentOnly>
           </div>
         );
       }}

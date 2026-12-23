@@ -19,14 +19,21 @@
 - Polygons can be stored and rendered, but the map editor draws rectangles only (edit coordinates for other shapes).
 - Lecturer `availability` is displayed only when set by an authorised source; there is no lecturer self-service UI yet (the database permits it).
 - Web reminders fire only while the app/tab is open (no Web Push server).
-- Campus overview maps are schematic footprints; there is no outdoor geo-referenced map.
+- Campus overview: admins can upload a campus picture (aerial screenshot or official plan) and draw building footprints on it; it is not a geo-referenced map (no live map tiles or GPS coordinates).
+- Positioning is still QR checkpoint or manual pick (plus "nearest" lists computed from that start); there is no GPS or live tracking.
+- Problem reports in demo mode are validated but not sent anywhere (no backend); with Supabase they go to `problem_reports` via `submit_problem_report()`. The `closures` and `problem_reports` migration has only been tested on plain PostgreSQL.
+- Real map: the demo campus is centred on the Salahaddin University-Erbil main campus as recorded in OpenStreetMap (pilot preview); no building outlines are drawn yet. Floor plans are not yet geo-referenced onto the real map, and there is no outdoor walking network or GPS position.
+- The cached bundle endpoint has not been load-tested against a real Supabase project.
+- 3D is schematic: building heights come from the number of floors, interiors from 2D floor-plan shapes. There is no import of real 3D/BIM models, roof shapes, terrain, roads, walkways or green areas yet. Multi-building routes are drawn in 3D one building at a time.
+- Floors of one building are assumed to share one coordinate frame (true for plans drawn in the admin editor; must be checked when importing).
+- Data verification uses the existing per-record status (unverified/verified/demo) plus the university-level publish flag; there is no separate "in review" state.
 - Translations need native-speaker review.
 
 **Security/operations** — see [SECURITY.md › residual risks](SECURITY.md#residual-risks-and-required-actions-before-production).
 
 ## Roadmap
 
-### Next (before SUL pilot)
+### Next (before SUE pilot)
 1. Staging Supabase project; run apps and edge function against it; add integration tests with a real project in CI.
 2. Run the mobile app on Android/iOS devices; add Maestro or Detox smoke flows.
 3. Accessibility audit (axe + TalkBack/VoiceOver); Safari/Firefox e2e projects.
@@ -34,7 +41,7 @@
 5. Student sign-in (magic link) with sync of group, saved places and reminders.
 6. Schedule-change push sender (DB webhook → edge function → Expo Push).
 7. Cookie-based admin sessions (`@supabase/ssr`) and nonce CSP.
-8. Pilot data entry with SUL staff for one building; field-test QR signs and timing assumptions.
+8. Pilot data entry with SUE staff for one building; field-test QR signs and timing assumptions.
 
 ### Later — campus services
 Library directory, cafeteria menus, student services, lost & found, events, study-room / lab / facility booking (exclusion constraints on time ranges, reusing conflict logic).

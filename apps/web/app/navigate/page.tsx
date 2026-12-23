@@ -1,15 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { lt, planRoute, startCandidates, type CampusBundle, type NavNode, type PlanResult } from "@campusnav/core";
+import { Suspense, useEffect, useState } from "react";
+import { featureOn, heatLevel, lt, openStatus, outdoorMeters, planRoute, routeOutdoorGeometry, relevantClosures, routeOptionsFor, ROUTE_PREFERENCES, type PlanResult, type RoutePreference } from "@campusnav/core";
 import { describeStep, formatDistance, formatDuration, formatNumber } from "@campusnav/i18n";
 import { FloorMap, routeSegmentsForFloor } from "@campusnav/map-web";
 import { Gate } from "@/components/Gate";
 import { mapLabels } from "@/components/MapLabels";
-import { Badge, Button, ButtonLink, ErrorState, Notice, Toggle, cx } from "@/components/ui";
+import { Badge, Button, ButtonLink, ErrorState, Notice, cx } from "@/components/ui";
+import { StartPicker, nodeName } from "@/components/LocationPicker";
+import { Icon } from "@/components/Icon";
+import { I } from "@/components/icons";
+import { RouteView3D } from "@/components/RouteView3D";
+import { CampusMap2D } from "@/components/CampusMap2D";
+import dynamic from "next/dynamic";
+import { Spinner } from "@/components/ui";
+
+const RouteRealMap = dynamic(() => import("@/components/map/RouteRealMap"), { ssr: false, loading: () => <div className="absolute inset-0 grid place-items-center"><Spinner label="Map" /></div> });
+import { ShareButton } from "@/components/ShareButton";
+import { OpenStatusLine } from "@/components/BuildingMark";
+import { formatTemp, useCampusWeather } from "@/lib/weather";
+import { webglAvailable } from "@/lib/three/support";
 import { useApp } from "@/lib/store";
-import { lookup, type Lookup } from "@/lib/lookup";
+import { lookup } from "@/lib/lookup";
 
 type Target = { kind: "room"; id: string } | { kind: "node"; id: string };
 
@@ -19,67 +32,27 @@ function parseTarget(to: string | null): Target | null {
   return { kind: "room", id: to };
 }
 
-function nodeName(n: NavNode, l: Lookup, loc: Parameters<typeof lt>[1]): string {
-  const room = l.roomByEntrance.get(n.id);
-  if (room) return `${room.code} · ${lt(room.name, loc)}`;
-  return lt(n.label, loc) || `${lt(l.floors.get(n.floorId)?.name, loc)}`;
-}
+const PREF_KEY: Record<RoutePreference, "navigate.prefShortest" | "navigate.prefFewerStairs" | "navigate.prefStepFree" | "navigate.prefIndoor"> = {
+  shortest: "navigate.prefShortest",
+  fewer_stairs: "navigate.prefFewerStairs",
+  step_free: "navigate.prefStepFree",
+  indoor_first: "navigate.prefIndoor",
+};
 
-function StartPicker({ bundle, onPick, returnTo }: { bundle: CampusBundle; onPick: (nodeId: string) => void; returnTo: string }) {
-  const { t, prefs } = useApp();
-  const l = lookup(bundle);
-  const loc = prefs.locale;
-  const [value, setValue] = useState("");
-  const groups = useMemo(() => {
-    const cands = startCandidates(bundle);
-    const byBuilding = new Map<string, NavNode[]>();
-    for (const n of cands) {
-      const f = l.floors.get(n.floorId);
-      const key = f?.buildingId ?? "";
-      byBuilding.set(key, [...(byBuilding.get(key) ?? []), n]);
-    }
-    return [...byBuilding.entries()].map(([bid, nodes]) => ({
-      building: l.buildings.get(bid),
-      nodes: nodes.sort((a, z) => (l.floors.get(a.floorId)?.level ?? 0) - (l.floors.get(z.floorId)?.level ?? 0) || nodeName(a, l, loc).localeCompare(nodeName(z, l, loc), undefined, { numeric: true })),
-    }));
-  }, [bundle, l, loc]);
-
+function PreferencePicker({ value, onChange }: { value: RoutePreference; onChange: (p: RoutePreference) => void }) {
+  const { t } = useApp();
   return (
-    <div className="cn-card p-5 md:p-6">
-      <h2 className="text-xl font-semibold">{t("navigate.chooseStart")}</h2>
-      <p className="text-muted text-sm mt-1">{t("navigate.chooseStartHint")}</p>
-      <div className="mt-4 flex flex-col sm:flex-row gap-3">
-        <ButtonLink href={`/scan?then=${encodeURIComponent(returnTo)}`} variant="primary">
-          {t("navigate.scanToStart")}
-        </ButtonLink>
+    <div>
+      <div className="label-caps mb-2" id="pref-label">
+        {t("navigate.preference")}
       </div>
-      <form
-        className="mt-5 flex flex-col sm:flex-row gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (value) onPick(value);
-        }}
-      >
-        <label className="sr-only" htmlFor="start-select">
-          {t("navigate.pickStart")}
-        </label>
-        <select id="start-select" value={value} onChange={(e) => setValue(e.target.value)} className="min-h-11 flex-1 bg-bg border border-line-strong px-3">
-          <option value="">{t("navigate.pickStart")}</option>
-          {groups.map((g) => (
-            <optgroup key={g.building?.id ?? "x"} label={lt(g.building?.name, loc)}>
-              {g.nodes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {lt(l.floors.get(n.floorId)?.name, loc)} — {nodeName(n, l, loc)}
-                  {l.checkpointNodeIds.has(n.id) ? " ▣" : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        <Button type="submit" disabled={!value}>
-          {t("common.confirm")}
-        </Button>
-      </form>
+      <div className="cn-segment max-sm:!grid-flow-row max-sm:grid-cols-2" role="radiogroup" aria-labelledby="pref-label">
+        {ROUTE_PREFERENCES.map((p) => (
+          <button key={p} type="button" role="radio" aria-checked={value === p} onClick={() => onChange(p)}>
+            {t(PREF_KEY[p])}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -104,17 +77,26 @@ function NavigateInner() {
   const { t, prefs, start, setStart, addHistory, reload } = useApp();
   const target = parseTarget(params.get("to"));
   const fromOverride = params.get("from");
-  const [accessible, setAccessible] = useState(prefs.accessible);
+  const [pref, setPref] = useState<RoutePreference>(prefs.accessible ? "step_free" : "shortest");
+  const accessible = pref === "step_free";
   const [stepIdx, setStepIdx] = useState(0);
+  const [view3d, setView3d] = useState(false);
+  /** null = follow the current step (outdoor steps show the outside view). */
+  const [outsideView, setOutsideView] = useState<boolean | null>(null);
+  const [no3d, setNo3d] = useState(false);
+  useEffect(() => setNo3d(!webglAvailable()), []);
   const [arrived, setArrived] = useState(false);
   const [recalcKey, setRecalcKey] = useState(0);
   const startId = fromOverride ?? start?.nodeId ?? null;
   const returnTo = `/navigate?${params.toString()}`;
+  const { bundleState } = useApp();
+  const weather = useCampusWeather(bundleState.status === "ready" ? bundleState.bundle.campuses.find((c) => c.geo)?.geo : null);
 
   useEffect(() => {
     setStepIdx(0);
     setArrived(false);
-  }, [startId, accessible, recalcKey, params]);
+  }, [startId, pref, recalcKey, params]);
+  useEffect(() => setOutsideView(null), [stepIdx]);
 
   return (
     <Gate>
@@ -151,13 +133,19 @@ function NavigateInner() {
           );
         }
 
-        const res = planRoute(bundle, startId, destNodeId, { accessibleOnly: accessible });
+        const now = new Date();
+        const res = planRoute(bundle, startId, destNodeId, routeOptionsFor(pref), now);
+        const activeClosures = relevantClosures(bundle, now).active.filter((c) => c.targetType !== "room");
+        const outM = res.ok ? outdoorMeters(res.plan.route.legs) : 0;
+        const heat = featureOn(bundle.university.settings, "heatWarning") ? heatLevel(weather?.feelsC, bundle.university.settings.heatWarningC ?? 38) : "none";
+        const destBuilding = destNode ? l.buildings.get(l.floors.get(destNode.floorId)?.buildingId ?? "") : undefined;
+        const destOpen = destBuilding ? openStatus(destBuilding.hours, now, bundle.university.settings.timezone) : null;
         if (!res.ok) {
           return (
             <div className="max-w-2xl space-y-4">
               {header}
               <ErrorState title={errorText(res, accessible, t)} />
-              <Toggle checked={accessible} onChange={setAccessible} label={t("navigate.accessible")} />
+              <PreferencePicker value={pref} onChange={setPref} />
               <div className="flex gap-2">
                 <Button onClick={() => setStart(null)}>{t("navigate.changeStart")}</Button>
                 <Button onClick={() => { reload(); setRecalcKey((k) => k + 1); }}>{t("navigate.recalculate")}</Button>
@@ -173,12 +161,18 @@ function NavigateInner() {
         const viewFloor = l.floors.get(viewFloorId)!;
         const startNode = l.nodes.get(startId)!;
         const routeFloors = plan.route.floorSequence;
+        const hasOutdoor = plan.route.legs.some((lg) => lg.edge.kind === "outdoor");
+        const showOutside = hasOutdoor && (outsideView ?? (step.kind === "enter_building" || step.kind === "outdoor"));
+        const outdoorGeo = routeOutdoorGeometry(plan.route.legs);
+        const campusGeo = bundle.campuses.find((c) => c.geo)?.geo ?? null;
+        const routeBuildingIds = routeFloors.map((fid) => l.floors.get(fid)?.buildingId ?? "").filter((b, i, a) => b && b !== a[i - 1]);
+        const campusForPicture = bundle.campuses.find((c) => bundle.buildings.some((b) => b.campusId === c.id && b.overview));
 
         if (arrived) {
           return (
             <div className="max-w-xl mx-auto text-center py-10">
-              <div className="mx-auto size-20 bg-accent text-accent-fg grid place-items-center text-4xl font-black" aria-hidden>
-                ✓
+              <div className="mx-auto size-20 bg-accent text-accent-fg grid place-items-center rounded-full" aria-hidden>
+                <Icon name="check" className="size-10" />
               </div>
               <h1 className="cn-display cn-display-xl mt-8">{t("navigate.arrived")}</h1>
               <p className="text-muted mt-2">{t("navigate.arrivedAt", { place: destName })}</p>
@@ -195,25 +189,65 @@ function NavigateInner() {
         return (
           <div>
             {header}
-            <div className="grid lg:grid-cols-[1.4fr_1fr] gap-6">
+            <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-6">
               <div className="space-y-3 order-1">
-                <div role="tablist" aria-label={t("map.floors")} className="flex flex-wrap gap-1">
+                <div role="tablist" aria-label={t("map.floors")} className="cn-scroll-x">
                   {routeFloors.map((fid, i) => {
                     const f = l.floors.get(fid);
+                    const prev = i > 0 ? l.floors.get(routeFloors[i - 1]!) : undefined;
                     const firstStep = steps.findIndex((s) => (s.toFloorId && s.kind !== "start" ? s.toFloorId : s.floorId) === fid);
-                    return (
+                    const active = !showOutside && fid === viewFloorId;
+                    const outsideTab =
+                      prev && f && prev.buildingId !== f.buildingId ? (
+                        <button key={`out-${i}`} role="tab" aria-selected={showOutside} onClick={() => setOutsideView(true)} className="cn-chip !min-h-9" data-testid="tab-outside">
+                          <Icon name="sun" className="size-4" /> {t("navigate.outside")}
+                        </button>
+                      ) : null;
+                    return [
+                      outsideTab,
                       <button
                         key={`${fid}-${i}`}
                         role="tab"
-                        aria-selected={fid === viewFloorId}
-                        onClick={() => setStepIdx(Math.max(0, firstStep))}
-                        className={cx("min-h-11 px-3 border text-sm", fid === viewFloorId ? "border-accent text-accent" : "border-line-strong text-muted")}
+                        aria-selected={active}
+                        onClick={() => {
+                          setStepIdx(Math.max(0, firstStep));
+                          setOutsideView(false);
+                        }}
+                        aria-current={active ? "true" : undefined}
+                        className="cn-chip !min-h-9"
                       >
                         {l.buildings.get(f?.buildingId ?? "")?.code} · {lt(f?.name, loc)}
-                      </button>
-                    );
+                      </button>,
+                    ];
                   })}
                 </div>
+                <div className={cx("flex items-center justify-between gap-2", showOutside && "hidden")}>
+                  <div className="cn-segment !p-1" role="radiogroup" aria-label={t("explore.viewMode")}>
+                    <button type="button" role="radio" aria-checked={!view3d} onClick={() => setView3d(false)} className="!min-h-8 !px-3 mono">{t("explore.view2d")}</button>
+                    <button type="button" role="radio" aria-checked={view3d} disabled={no3d} onClick={() => setView3d(true)} className="!min-h-8 !px-3 mono">{t("explore.view3d")}</button>
+                  </div>
+                  {view3d ? <span className="text-xs text-muted truncate">{t("explore.routeIn3d", { building: lt(l.buildings.get(viewFloor.buildingId)?.name, loc) })}</span> : no3d ? <span className="text-xs text-muted">{t("explore.no3d")}</span> : null}
+                </div>
+                {showOutside ? (
+                  <div className="space-y-2" data-testid="outside-view">
+                    <div className="relative cn-mapframe border border-line overflow-hidden" style={{ height: "min(58vh, 560px)" }}>
+                      {campusGeo && outdoorGeo.parts.length ? (
+                        <RouteRealMap geo={campusGeo} buildings={bundle.buildings} parts={outdoorGeo.parts} labels={{ tilesFailed: t("explore.tilesFailed") }} />
+                      ) : campusForPicture ? (
+                        <CampusMap2D bundle={bundle} campusId={campusForPicture.id} selectedId={routeBuildingIds.at(-1) ?? null} onSelect={() => undefined} routeBuildingIds={routeBuildingIds} />
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center text-muted p-6 text-center">{t("navigate.outsideSchematic")}</div>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted" role="note">
+                      {campusGeo && outdoorGeo.parts.length ? (outdoorGeo.missing ? t("navigate.outsidePartial") : t("navigate.outsideReal")) : t("navigate.outsideSchematic")}
+                    </p>
+                  </div>
+                ) : view3d && !no3d ? (
+                  <div className="relative cn-mapframe border border-line" style={{ height: "min(58vh, 560px)" }}>
+                    <RouteView3D bundle={bundle} route={plan.route} buildingId={viewFloor.buildingId} onUnavailable={() => { setNo3d(true); setView3d(false); }} />
+                  </div>
+                ) : (
                 <FloorMap
                   floor={viewFloor}
                   elements={bundle.mapElements.filter((e) => e.floorId === viewFloor.id)}
@@ -227,11 +261,12 @@ function NavigateInner() {
                   focusNode={stepIdx > 0 ? l.nodes.get(step.nodeId) ?? null : null}
                   height="min(58vh, 560px)"
                 />
+                )}
                 {bundle.university.dataStatus === "demo" ? <Notice tone="warn">{t("map.planDemo")}</Notice> : null}
               </div>
 
               <div className="order-2 space-y-4">
-                <div className="cn-card grid grid-cols-2 !p-0 overflow-hidden">
+                <div className="cn-panel grid grid-cols-2 overflow-hidden">
                   <div className="p-4 border-e border-line">
                     <div className="label-caps">{t("navigate.distance")}</div>
                     <div className="cn-figure text-3xl md:text-4xl mt-2">{formatDistance(loc, plan.route.distanceM)}</div>
@@ -242,8 +277,33 @@ function NavigateInner() {
                     </div>
                     <div className="cn-figure text-3xl md:text-4xl mt-2">≈ {formatDuration(loc, plan.estimate.seconds)}</div>
                   </div>
-                  <p className="col-span-2 border-t border-line px-4 py-2 text-xs text-muted">{t("navigate.timeNote", { speed: formatNumber(loc, plan.estimate.assumptions.speedMps) })}</p>
+                  <p className="col-span-2 border-t border-line px-4 py-2 text-xs text-muted">
+                    {t("navigate.timeNote", { speed: formatNumber(loc, plan.estimate.assumptions.speedMps) })}
+                    {outM > 0 ? <span className="mt-0.5 flex items-center gap-1" data-testid="outdoor-m"><Icon name="sun" className="size-3.5" /> {t("navigate.outdoor", { distance: formatDistance(loc, outM) })}</span> : null}
+                  </p>
                 </div>
+                {destBuilding && destOpen && !destOpen.open ? (
+                  <div className="cn-card p-3 border-s-4 border-warn flex items-start gap-2" role="note" data-testid="dest-closed">
+                    <Icon name="clock" className="size-5 text-warn mt-0.5" />
+                    <div className="text-sm">
+                      <div className="font-medium">{t("navigate.destClosed", { building: lt(destBuilding.name, loc) })}</div>
+                      <OpenStatusLine hours={destBuilding.hours} timeZone={bundle.university.settings.timezone} />
+                    </div>
+                  </div>
+                ) : null}
+                {outM > 0 && heat !== "none" && weather ? (
+                  <div className={`cn-card p-3 border-s-4 ${heat === "extreme" ? "border-danger" : "border-warn"}`} role="note" data-testid="heat-notice">
+                    <p className="text-sm">
+                      {t(heat === "extreme" ? "heat.extreme" : "heat.hot", { temp: formatTemp(loc, weather.tempC), feels: formatTemp(loc, weather.feelsC), distance: formatDistance(loc, outM) })}
+                    </p>
+                    <div className="flex items-center gap-3 mt-2">
+                      {pref !== "indoor_first" ? (
+                        <Button className="!min-h-9 text-sm" onClick={() => setPref("indoor_first")}>{t("heat.useIndoor")}</Button>
+                      ) : null}
+                      <span className="text-xs text-faint ms-auto">{t("heat.source")}</span>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="text-sm text-muted flex items-center justify-between gap-2">
                   <span>
@@ -254,9 +314,19 @@ function NavigateInner() {
                     {t("navigate.changeStart")}
                   </button>
                 </div>
-                <Toggle checked={accessible} onChange={setAccessible} label={t("navigate.accessible")} />
+                <PreferencePicker value={pref} onChange={setPref} />
+                {activeClosures.length ? <Notice tone="warn">{t("navigate.avoidingClosures", { n: activeClosures.length })}</Notice> : null}
+                <div>
+                  <div className="flex justify-between text-xs text-muted mb-1.5">
+                    <span>{t("navigate.progress", { n: Math.min(stepIdx, steps.length - 1) + 1, total: steps.length })}</span>
+                    <span className="mono">{Math.round(((Math.min(stepIdx, steps.length - 1) + 1) / steps.length) * 100)}%</span>
+                  </div>
+                  <div className="cn-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={Math.min(stepIdx, steps.length - 1) + 1} aria-label={t("navigate.steps")}>
+                    <span style={{ width: `${((Math.min(stepIdx, steps.length - 1) + 1) / steps.length) * 100}%` }} />
+                  </div>
+                </div>
 
-                <ol className="cn-card !p-0 overflow-hidden" aria-label={t("navigate.steps")}>
+                <ol className="cn-panel overflow-hidden max-h-[42vh] overflow-y-auto" aria-label={t("navigate.steps")}>
                   {steps.map((s, i) => (
                     <li key={i}>
                       <button
@@ -270,7 +340,7 @@ function NavigateInner() {
                     </li>
                   ))}
                 </ol>
-                <div className="flex gap-2">
+                <div className="flex gap-2 cn-actionbar -mx-4 px-4 py-3 md:static md:mx-0 md:px-0 md:py-0 md:bg-transparent md:border-0 md:backdrop-blur-none">
                   <Button onClick={() => setStepIdx(Math.max(0, stepIdx - 1))} disabled={stepIdx === 0} aria-label={t("navigate.prev")}>
                     <span className="rtl:rotate-180">←</span>
                   </Button>
@@ -292,11 +362,15 @@ function NavigateInner() {
                   )}
                   <Button onClick={() => { reload(); setRecalcKey((k) => k + 1); }}>{t("navigate.recalculate")}</Button>
                 </div>
-                <p className="text-xs text-faint">
-                  <Link className="underline" href={`/scan?then=${encodeURIComponent(returnTo)}`}>
-                    {t("navigate.scanToStart")}
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <ShareButton path={`/navigate?to=${encodeURIComponent(params.get("to") ?? "")}&from=${encodeURIComponent(startId)}`} />
+                  <ButtonLink href={`/scan?then=${encodeURIComponent(returnTo)}`}>
+                    <Icon d={I.scan} className="size-4" /> {t("nav.scan")}
+                  </ButtonLink>
+                  <Link className="text-muted underline ms-auto" href={`/report?category=wrong_directions&from=${encodeURIComponent(startId)}&to=${encodeURIComponent(destNodeId)}`}>
+                    {t("report.link")}
                   </Link>
-                </p>
+                </div>
               </div>
             </div>
           </div>

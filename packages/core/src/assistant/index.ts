@@ -1,4 +1,4 @@
-import type { CampusBundle, Locale } from "../model/types";
+import type { CampusBundle, Locale, RoomType } from "../model/types";
 import { buildSearchIndex, search, type SearchResult } from "../search";
 
 /**
@@ -21,6 +21,10 @@ export type AssistantIntent =
   | { type: "next_lecture" }
   | { type: "timetable_day"; offsetDays: number }
   | { type: "navigate"; query: string }
+  | { type: "free_rooms" }
+  | { type: "nearest"; roomType: RoomType }
+  | { type: "open_now" }
+  | { type: "prayer" }
   | { type: "unknown"; query: string };
 
 export interface IntentParser {
@@ -28,7 +32,14 @@ export interface IntentParser {
 }
 
 const PATTERNS: [RegExp, (m: RegExpExecArray) => AssistantIntent][] = [
-  [/(next lecture|my next|وانەی داهاتوو|المحاضرة القادمة)/i, () => ({ type: "next_lecture" })],
+  [/(\b(?:free|empty|available)\s+(?:class)?rooms?\b|somewhere to study|ژووری? (?:بەتاڵ|چۆڵ)|قاعة فارغة|قاعات فارغة|غرفة فارغة)/i, () => ({ type: "free_rooms" })],
+  [/(prayer times?|next prayer|when is (?:fajr|dhuhr|asr|maghrib|isha)|کاتی? نوێژ|بانگ|أوقات الصلاة|وقت الصلاة|موعد الصلاة)/i, () => ({ type: "prayer" })],
+  [/(\b(?:toilets?|bathrooms?|restrooms?|wc)\b|ئاودەست|تەوالێت|دورة المياه|دورات المياه|حمام|مرحاض)/i, () => ({ type: "nearest", roomType: "toilet" })],
+  [/(prayer rooms?|\bpray\b|mosque|ژووری نوێژ|نوێژخانە|مصلى|مسجد)/i, () => ({ type: "nearest", roomType: "prayer_room" })],
+  [/(\b(?:hungry|eat|food|coffee|lunch|nearest cafeteria|closest cafeteria)\b|برسی|خواردن|قاوە|جائع|طعام|قهوة)/i, () => ({ type: "nearest", roomType: "cafeteria" })],
+  [/((?:nearest|closest)\s+library|نزیکترین کتێبخانە|أقرب مكتبة)/i, () => ({ type: "nearest", roomType: "library" })],
+  [/(what(?:'s|’s| is)? open|which buildings are open|open now|چی کراوەیە|ئێستا کراوە|ما المفتوح|مفتوح الآن)/i, () => ({ type: "open_now" })],
+  [/(next lecture|next class|my next|what(?:'s|’s| is) next|where (?:should|do) i go|وانەی داهاتوو|المحاضرة القادمة|المحاضرة التالية)/i, () => ({ type: "next_lecture" })],
   [/(tomorrow|سبەی|غدا|غداً)/i, () => ({ type: "timetable_day", offsetDays: 1 })],
   [/(today|ئەمڕۆ|اليوم)/i, () => ({ type: "timetable_day", offsetDays: 0 })],
   [/(?:how (?:do i|can i) (?:reach|get to|find)|navigate to|take me to|چۆن بگەمە|كيف أصل إلى|كيف اصل الى)\s+(.+)/i, (m) => ({ type: "navigate", query: m[1]! })],
@@ -58,6 +69,8 @@ export type AssistantAnswer =
 
 export function executeIntent(intent: AssistantIntent, bundle: CampusBundle): AssistantAnswer {
   if (intent.type === "next_lecture" || intent.type === "timetable_day") return { kind: "timetable", intent };
+  // Live questions (free rooms, nearest, open now, prayer) need the time and place: see ask().
+  if (!("query" in intent)) return { kind: "unsupported", intent };
   if (intent.type === "unknown") {
     const results = search(buildSearchIndex(bundle), intent.query, { limit: 5 });
     return results.length ? { kind: "results", intent, results } : { kind: "unsupported", intent };

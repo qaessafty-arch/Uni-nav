@@ -1,6 +1,7 @@
-import { canAssignRole, type CampusBundle, type EntityTable, type Role, type UniversitySummary } from "@campusnav/core";
-import type { AdminDataSource, AdminSession, AuditEntry, MembershipRow } from "../types";
-import { demoBundle, demoCheckpoints, DEMO_UNIVERSITY_ID } from "./dataset";
+import { canAssignRole, type CampusBundle, type CourseMaterial, type EntityTable, type ProblemStatus, type Role, type UniversitySummary } from "@campusnav/core";
+import type { AdminDataSource, AdminSession, AuditEntry, EnrollmentRow, GroupRepRow, MembershipRow, RosterInput, RosterRow } from "../types";
+import { demoBundle, demoCheckpoints, did, DEMO_UNIVERSITY_ID } from "./dataset";
+import { DemoClassTools, demoMaterials } from "./classes";
 
 /**
  * LOCAL SANDBOX admin data source.
@@ -43,13 +44,24 @@ const TABLE_FROM_BUNDLE: [EntityTable, (b: CampusBundle) => unknown[]][] = [
   ["timetable_entries", (b) => b.timetable],
   ["schedule_changes", (b) => b.scheduleChanges],
   ["announcements", (b) => b.announcements],
+  ["closures", (b) => b.closures ?? []],
 ];
+
+/** Fictional example reports so the triage screen has something to show. */
+function demoReports(): Record<string, unknown>[] {
+  const now = Date.now();
+  return [
+    { id: "demo-report-1", universityId: DEMO_UNIVERSITY_ID, category: "blocked_path", message: "Demo report: the corridor door next to room 204 was locked at 9am.", roomId: did("eng-room-204"), nodeId: null, routeFromNodeId: null, routeToNodeId: null, status: "open", adminNote: null, createdAt: new Date(now - 3_600_000).toISOString() },
+    { id: "demo-report-2", universityId: DEMO_UNIVERSITY_ID, category: "wrong_info", message: "Demo report: the lab sign says S101 but the app calls it Optics Lab.", roomId: did("sci-room-S101"), nodeId: null, routeFromNodeId: null, routeToNodeId: null, status: "in_progress", adminNote: "Checking with the department", createdAt: new Date(now - 86_400_000).toISOString() },
+  ];
+}
 
 function initialState(): SandboxState {
   const b = demoBundle();
   const tables: SandboxState["tables"] = {};
   for (const [t, get] of TABLE_FROM_BUNDLE) tables[t] = structuredClone(get(b)) as Record<string, unknown>[];
   tables.qr_checkpoints = structuredClone(demoCheckpoints) as unknown as Record<string, unknown>[];
+  tables.problem_reports = demoReports();
   return {
     tables,
     audit: [],
@@ -61,8 +73,10 @@ function initialState(): SandboxState {
 export class SandboxAdminSource implements AdminDataSource {
   readonly kind = "demo" as const;
   private state: SandboxState;
+  readonly classes: DemoClassTools;
 
   constructor(private readonly kv: KV) {
+    this.classes = new DemoClassTools(kv);
     const raw = kv.getItem(SANDBOX_KEY);
     let parsed: SandboxState | null = null;
     try {
@@ -71,6 +85,9 @@ export class SandboxAdminSource implements AdminDataSource {
       parsed = null;
     }
     this.state = parsed ?? initialState();
+    // Sandboxes saved by older versions lack the newer tables: add them without touching edits.
+    if (!this.state.tables.closures) this.state.tables.closures = structuredClone(demoBundle().closures ?? []) as unknown as Record<string, unknown>[];
+    if (!this.state.tables.problem_reports) this.state.tables.problem_reports = demoReports();
   }
 
   private save() {
@@ -161,6 +178,17 @@ export class SandboxAdminSource implements AdminDataSource {
     }
   }
 
+  async updateReport(id: string, status: ProblemStatus, adminNote: string | null): Promise<void> {
+    const rows = (this.state.tables.problem_reports ??= []);
+    const r = rows.find((x) => x.id === id);
+    if (!r) throw new Error("NOT_FOUND");
+    const before = { status: r.status, adminNote: r.adminNote };
+    r.status = status;
+    r.adminNote = adminNote;
+    this.log("update", "problem_reports", id, { before, after: { status, adminNote } });
+    this.save();
+  }
+
   async auditLog(): Promise<AuditEntry[]> {
     return structuredClone(this.state.audit);
   }
@@ -182,10 +210,80 @@ export class SandboxAdminSource implements AdminDataSource {
     return row;
   }
 
+  // Sandbox: no accounts exist, so there are no enrollments to review; the roster is kept locally.
+  async listEnrollments(): Promise<EnrollmentRow[]> {
+    return [];
+  }
+
+  async reviewEnrollment(): Promise<void> {
+    throw new Error("No student accounts in the local sandbox.");
+  }
+
+  private get roster(): RosterRow[] {
+    return ((this.state as unknown as { roster?: RosterRow[] }).roster ??= []);
+  }
+
+  async listRoster(universityId: string): Promise<RosterRow[]> {
+    return this.roster.filter((r) => r.universityId === universityId).sort((a, b) => a.email.localeCompare(b.email));
+  }
+
+  async importRoster(universityId: string, rows: RosterInput[]): Promise<number> {
+    for (const r of rows) {
+      const email = r.email.trim().toLowerCase();
+      const hit = this.roster.find((x) => x.universityId === universityId && x.email === email);
+      if (hit) Object.assign(hit, { departmentId: r.departmentId, year: r.year, studentNumber: r.studentNumber ?? null });
+      else this.roster.push({ id: `roster-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, universityId, email, departmentId: r.departmentId, year: r.year, studentNumber: r.studentNumber ?? null });
+    }
+    this.log("insert", "student_roster", "import", { rows: rows.length });
+    this.save();
+    return rows.length;
+  }
+
+  async removeRoster(id: string): Promise<void> {
+    const list = this.roster;
+    const i = list.findIndex((r) => r.id === id);
+    if (i >= 0) list.splice(i, 1);
+    this.log("delete", "student_roster", id, null);
+    this.save();
+  }
+
+  // Sandbox: no student accounts, so nobody can be appointed; materials are kept on this device.
+  async listReps(): Promise<GroupRepRow[]> {
+    return [];
+  }
+
+  async appointRep(): Promise<void> {
+    throw new Error("No student accounts in the local sandbox.");
+  }
+
+  async removeRep(): Promise<void> {}
+
+  async listMaterials(universityId: string): Promise<CourseMaterial[]> {
+    return [...this.classes.read().materials.map(({ dataUrl: _d, ...m }) => m), ...demoMaterials].filter((m) => m.universityId === universityId);
+  }
+
   async removeMember(id: string): Promise<void> {
     this.state.members = this.state.members.filter((m) => m.id !== id);
     this.log("delete", "memberships", id, null);
     this.save();
+  }
+
+  async uploadBrandImage(_u: string, _n: string, file: Blob, contentType: "image/png" | "image/webp"): Promise<string> {
+    // Sandbox: logos are tiny (≤ 256 px), kept as data URLs in local storage.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length > 250_000) throw new Error("IMAGE_TOO_LARGE_FOR_SANDBOX");
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:${contentType};base64,${btoa(bin)}`;
+  }
+
+  async uploadCampusImage(_u: string, _c: string, file: Blob, contentType: "image/jpeg" | "image/png" | "image/webp"): Promise<string> {
+    // Sandbox: keep the (already downscaled) image as a data URL in local storage.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length > 1_500_000) throw new Error("IMAGE_TOO_LARGE_FOR_SANDBOX");
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:${contentType};base64,${btoa(bin)}`;
   }
 
   async uploadFloorPlan(_u: string, _f: string, file: File | Blob): Promise<string> {
@@ -220,6 +318,7 @@ export class SandboxAdminSource implements AdminDataSource {
       timetable: get("timetable_entries"),
       scheduleChanges: get("schedule_changes"),
       announcements: get("announcements"),
+      closures: get("closures"),
     };
   }
 }
