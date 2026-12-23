@@ -22,7 +22,7 @@ export default function BuildingPage() {
             <div className="flex items-start gap-4 mb-6">
               <BuildingMark building={b} size="lg" />
               <div className="min-w-0 flex-1">
-                <PageTitle eyebrow={<span className="mono">{b.code}</span>} actions={b.dataStatus === "demo" ? <Badge tone="warn">{t("data.demo")}</Badge> : null}>
+                <PageTitle actions={b.dataStatus === "demo" ? <Badge tone="warn">{t("data.demo")}</Badge> : null}>
                   {lt(b.name, loc)}
                 </PageTitle>
                 <div className="-mt-6"><OpenStatusLine hours={b.hours} timeZone={bundle.university.settings.timezone} /></div>

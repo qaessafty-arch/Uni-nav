@@ -152,8 +152,7 @@ export function buildCampus(bundle: CampusBundle, o: CampusSceneOptions): SceneC
     const ctr = box.getCenter(new THREE.Vector3());
     labels.push({
       id: `b-${b.id}`,
-      text: b.code,
-      sub: lt(b.name, o.locale),
+      text: lt(b.name, o.locale),
       note: live?.note,
       dot: live?.open == null ? undefined : live.open ? "open" : "closed",
       position: new THREE.Vector3(ctr.x, box.max.y + 1.2, ctr.z),

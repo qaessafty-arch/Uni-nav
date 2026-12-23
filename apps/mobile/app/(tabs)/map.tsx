@@ -40,7 +40,6 @@ export default function BuildingsScreen() {
                     <View style={[card, { flexDirection: tx.row, gap: 12, alignItems: "center", opacity: pressed ? 0.7 : 1 }]}>
                       <BuildingMark b={x} size={48} />
                       <View style={{ flex: 1, gap: 2 }}>
-                        <T muted mono size="xs">{x.code}</T>
                         <T bold>{lt(x.name, prefs.locale)}</T>
                         <T muted size="xs">{`${floors === 1 ? t("explore.floorOne") : t("explore.floorsCount", { n: floors })} · ${t("explore.roomsCount", { n: rooms })}`}</T>
                         <OpenStatusLine hours={x.hours} timeZone={tz} />

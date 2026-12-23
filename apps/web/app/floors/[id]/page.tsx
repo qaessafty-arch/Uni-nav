@@ -35,7 +35,7 @@ function FloorInner() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <Link href={`/buildings/${building?.id}`} className="label-caps hover:text-fg">
-                  {building?.code} · {lt(building?.name, loc)}
+                  {lt(building?.name, loc)}
                 </Link>
                 <h1 className="cn-display cn-display-lg mt-1">{lt(floor.name, loc)}</h1>
               </div>

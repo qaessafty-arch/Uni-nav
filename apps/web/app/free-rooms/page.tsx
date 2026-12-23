@@ -101,7 +101,7 @@ function FreeRooms({ bundle }: { bundle: CampusBundle }) {
                     {room.code} · {lt(room.name, loc)}
                   </span>
                   <span className="block text-xs text-muted truncate">
-                    {b?.code} · {lt(f?.name, loc)}
+                    {lt(b?.name, loc)} · {lt(f?.name, loc)}
                     {room.capacity ? ` · ${t("common.capacity", { n: room.capacity })}` : ""}
                     {distanceM != null ? ` · ${t("nearby.walk", { distance: formatDistance(loc, distanceM) })}` : ""}
                   </span>

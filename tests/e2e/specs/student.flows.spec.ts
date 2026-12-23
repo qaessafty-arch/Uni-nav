@@ -200,7 +200,7 @@ test("3D explorer: building → floor → room → navigate, with schematic/demo
   await page.getByRole("radio", { name: "3D" }).click(); // phones default to 2D
   await expect(page.getByRole("application", { name: "Interactive 3D model" })).toBeVisible();
   await expect(page.locator(".cn3d canvas")).toBeVisible();
-  await page.getByRole("list", { name: "Buildings" }).getByRole("button", { name: /DEMO-ENG/ }).click();
+  await page.getByRole("list", { name: "Buildings" }).getByRole("button", { name: /Demo Engineering Building/ }).click();
   await expect(page.getByRole("heading", { name: "Demo Engineering Building" })).toBeVisible();
   await page.getByRole("button", { name: "Explore building" }).click();
   await expect(page.getByRole("group", { name: "Floors" })).toBeVisible();
@@ -246,7 +246,7 @@ test("with no building on the real map yet, the app opens on 3D/plan; the real m
   await page.getByRole("radio", { name: "Map" }).click();
   await expect(page.getByTestId("real-map")).toBeVisible();
   await expect(page.getByText("University buildings haven't been drawn on the real map yet.")).toBeVisible();
-  await page.getByRole("list", { name: "Buildings" }).getByRole("button", { name: /DEMO-ENG/ }).click();
+  await page.getByRole("list", { name: "Buildings" }).getByRole("button", { name: /Demo Engineering Building/ }).click();
   await expect(page.getByText("Not on the real map yet").first()).toBeVisible();
   await page.getByRole("radio", { name: "Plan" }).click();
   await expect(page).toHaveURL(/v=2d/);

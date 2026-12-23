@@ -26,11 +26,10 @@ export function CampusMap2D({ bundle, campusId, selectedId, onSelect, routeBuild
           <g key={b.id} role="button" tabIndex={0} aria-label={lt(b.name, prefs.locale)} aria-pressed={sel} className="cursor-pointer" onClick={() => onSelect(b.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(b.id)}>
             <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={sel ? `color-mix(in srgb, ${b.color ?? "var(--cn-accent)"} 24%, var(--cn-surface))` : campus.overviewImageUrl ? "color-mix(in srgb, var(--cn-accent) 18%, transparent)" : "var(--cn-map-room)"} stroke={sel ? (b.color ?? "var(--cn-accent)") : "var(--cn-border-strong)"} strokeWidth={sel ? 5 : 2} />
             <BoxMark b={b} x={r.x + r.w - fs * 1.55} y={r.y + fs * 0.35} s={fs * 1.2} />
-            <text x={r.x + fs * 0.6} y={r.y + fs * 1.4} fill="var(--cn-text)" fontSize={fs} fontFamily="IBM Plex Mono, monospace" fontWeight={600}>
-              {b.code}
-            </text>
-            <text x={r.x + fs * 0.6} y={r.y + fs * 2.5} fill="var(--cn-text-muted)" fontSize={fs * 0.72}>
-              {lt(b.name, prefs.locale)}
+            <text fill="var(--cn-text)" fontSize={fs * 0.8} fontWeight={600}>
+              {wrap(lt(b.name, prefs.locale), (r.w - fs * 2.2) / (fs * 0.46)).map((line, i) => (
+                <tspan key={i} x={r.x + fs * 0.6} y={r.y + fs * (1.3 + i)}>{line}</tspan>
+              ))}
             </text>
           </g>
         );
@@ -38,6 +37,17 @@ export function CampusMap2D({ bundle, campusId, selectedId, onSelect, routeBuild
       {routeBuildingIds && routeBuildingIds.length >= 2 ? <SchematicRoute buildings={routeBuildingIds.map((id) => buildings.find((b) => b.id === id)).filter((b): b is (typeof buildings)[number] => !!b)} w={w} /> : null}
     </svg>
   );
+}
+
+/** Breaks a name into lines of about `max` characters, at spaces only. */
+function wrap(name: string, max: number): string[] {
+  const lines: string[] = [];
+  for (const w of name.split(" ")) {
+    const last = lines.at(-1);
+    if (last && last.length + w.length + 1 <= max) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+  }
+  return lines;
 }
 
 function SchematicRoute({ buildings, w }: { buildings: Building[]; w: number }) {

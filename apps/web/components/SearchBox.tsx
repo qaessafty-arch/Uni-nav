@@ -35,7 +35,7 @@ export function useResultText(bundle: CampusBundle) {
       case "lecturer":
         return { title: lt(r.item.fullName, loc), subtitle: lt(r.item.departmentId ? l.departments.get(r.item.departmentId)?.name : null, loc) };
       case "building":
-        return { title: lt(r.item.name, loc), subtitle: r.item.code };
+        return { title: lt(r.item.name, loc), subtitle: t("search.type.building") };
       case "department":
         return { title: lt(r.item.name, loc), subtitle: lt(r.item.college, loc) };
       case "course":

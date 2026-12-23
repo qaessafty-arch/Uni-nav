@@ -255,13 +255,39 @@ export default function RealMap({ geo, buildings, walkways = [], selectedId, loc
       el.type = "button";
       el.className = `cn-maplabel${b.id === selectedId ? " is-selected" : ""}`;
       el.appendChild(markNode(b));
-      el.appendChild(document.createTextNode(b.code));
+      const name = document.createElement("span");
+      name.textContent = lt(b.name, locale);
+      el.appendChild(name);
       el.title = lt(b.name, locale);
       el.setAttribute("aria-label", lt(b.name, locale));
       el.addEventListener("click", () => selectRef.current(b.id));
       const [[x0, y0], [x1, y1]] = bboxOf(b.geo!.footprint);
       return new maplibregl.Marker({ element: el }).setLngLat([(x0 + x1) / 2, (y0 + y1) / 2]).addTo(m);
     });
+    // Names are long, so where labels would overlap only the more important one shows:
+    // the selected building first, then larger buildings. Zooming in reveals the rest.
+    const size = (b: Building) => {
+      const [[x0, y0], [x1, y1]] = bboxOf(b.geo!.footprint);
+      return (x1 - x0) * (y1 - y0);
+    };
+    const order = placed.map((b, i) => ({ i, rank: b.id === selectedId ? Infinity : size(b) })).sort((a, b) => b.rank - a.rank);
+    const declutter = () => {
+      const taken: DOMRect[] = [];
+      const rects = markers.current.map((mk) => mk.getElement().getBoundingClientRect());
+      for (const { i } of order) {
+        const r = rects[i]!;
+        const hit = taken.some((t) => r.left < t.right + 4 && r.right > t.left - 4 && r.top < t.bottom + 4 && r.bottom > t.top - 4);
+        markers.current[i]!.getElement().style.visibility = hit ? "hidden" : "visible";
+        if (!hit) taken.push(r);
+      }
+    };
+    declutter();
+    m.on("move", declutter);
+    m.on("resize", declutter);
+    return () => {
+      m.off("move", declutter);
+      m.off("resize", declutter);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, selectedId, locale, buildings, walkways.length, heights]);
 

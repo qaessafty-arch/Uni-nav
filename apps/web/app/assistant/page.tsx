@@ -177,7 +177,7 @@ function Reply({ reply, bundle }: { reply: AskReply; bundle: CampusBundle }) {
       return (
         <div>
           {say(t(reply.open.length ? "ask.r.open" : "ask.r.noneOpen"))}
-          {reply.open.length ? <div className="mt-2">{reply.open.map((b) => <Row key={b.id} href={`/buildings/${b.id}`} title={lt(b.name, loc)} subtitle={b.code} />)}</div> : null}
+          {reply.open.length ? <div className="mt-2">{reply.open.map((b) => <Row key={b.id} href={`/buildings/${b.id}`} title={lt(b.name, loc)} />)}</div> : null}
           {reply.unknown ? <p className="text-sm text-muted mt-2">{t("ask.r.unknown", { n: reply.unknown })}</p> : null}
         </div>
       );
