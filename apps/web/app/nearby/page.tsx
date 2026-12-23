@@ -84,7 +84,7 @@ function NearbyInner() {
                               <GenderBadge room={room} />
                             </span>
                             <span className="block text-xs text-muted truncate">
-                              {b?.code} · {lt(f?.name, loc)} · {t("nearby.walk", { distance: formatDistance(loc, distanceM) })}
+                              {lt(b?.name, loc)} · {lt(f?.name, loc)} · {t("nearby.walk", { distance: formatDistance(loc, distanceM) })}
                             </span>
                           </Link>
                           <ButtonLink href={`/navigate?to=${room.id}`} variant={i === 0 ? "primary" : "secondary"} className="!min-h-9 shrink-0">

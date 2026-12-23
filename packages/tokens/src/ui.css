@@ -970,7 +970,10 @@ html[dir="rtl"] .cn-btn {
     border: 1px solid var(--cn-border-strong);
     color: var(--cn-text);
     font: 600 12px/1.25 var(--cn-font-mono, "IBM Plex Mono", ui-monospace, monospace);
-    white-space: nowrap;
+    width: max-content;
+    max-width: 10rem;
+    text-align: center;
+    text-wrap: balance;
     will-change: transform;
   }
   .cn3d-label small {
@@ -1245,6 +1248,12 @@ html[dir="rtl"] .cn-btn {
     align-items: center;
     gap: 5px;
     padding-inline-start: 3px;
+  }
+  .cn-maplabel > span:last-child {
+    max-width: 9.5rem;
+    white-space: normal;
+    text-align: start;
+    text-wrap: balance;
   }
   .cn-maplabel-mark,
   .cn-maplabel-logo {

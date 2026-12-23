@@ -301,7 +301,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
     panel = (
       <div className="space-y-4">
         <button className="text-sm text-muted hover:text-fg" onClick={() => set({ r: null })}>
-          <span className="rtl:rotate-180 inline-block">←</span> {building.code} · {lt(f?.name, loc)}
+          <span className="rtl:rotate-180 inline-block">←</span> {lt(building.name, loc)} · {lt(f?.name, loc)}
         </button>
         <div>
           <div className="label-caps">{t(`roomType.${room.type}`)}{room.gender && (room.type === "toilet" || room.type === "prayer_room") ? ` · ${t(`gender.${room.gender}`)}` : ""}</div>
@@ -349,7 +349,6 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
           <div className="flex items-center gap-3">
             <BuildingMark building={building} size="lg" />
             <div className="min-w-0">
-              <div className="label-caps">{building.code}</div>
               <h2 className="cn-display cn-display-md mt-0.5">{lt(building.name, loc)}</h2>
             </div>
           </div>
@@ -451,7 +450,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
                   <BuildingMark building={b} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{lt(b.name, loc)}</span>
-                    <span className="flex items-center gap-2 text-xs text-muted whitespace-nowrap"><span className="mono">{b.code}</span><OpenStatusLine hours={b.hours} timeZone={bundle.university.settings.timezone} className="!text-xs" /></span>
+                    <span className="flex items-center gap-2 text-xs text-muted whitespace-nowrap"><OpenStatusLine hours={b.hours} timeZone={bundle.university.settings.timezone} className="!text-xs" /></span>
                   </span>
                 </button>
               </li>

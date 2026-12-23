@@ -23,7 +23,6 @@ export default function BuildingScreen() {
             <View style={{ flexDirection: tx.row, gap: 14, alignItems: "center" }}>
               <BuildingMark b={building} size={64} />
               <View style={{ flex: 1, gap: 2 }}>
-                <T muted mono>{building.code}</T>
                 <T display size="2xl">{lt(building.name, loc)}</T>
               </View>
             </View>

@@ -51,3 +51,13 @@ test("checkpoint 'then' redirect only allows same-site paths", async ({ page }) 
   await expect(page.getByRole("link", { name: "Navigate from here" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toHaveCount(0);
 });
+
+test("daily database check answers without exposing data and is rate limited", async ({ request }) => {
+  const hit = () => request.get(`${BASE}/api/keepalive`, { headers: { "x-forwarded-for": "10.9.0.77" } });
+  const first = await hit();
+  expect(first.status()).toBe(200);
+  expect(Object.keys(await first.json())).toEqual(["status"]);
+  expect(first.headers()["cache-control"]).toBe("no-store");
+  for (let i = 0; i < 4; i++) await hit();
+  expect((await hit()).status()).toBe(429);
+});

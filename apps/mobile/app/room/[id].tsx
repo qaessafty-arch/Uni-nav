@@ -24,7 +24,7 @@ export default function RoomScreen() {
         const entrance = b.navNodes.find((n) => n.id === room.entranceNodeId) ?? null;
         return (
           <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, gap: 10 }}>
-            <T muted size="sm">{`${building?.code ?? ""} · ${lt(floor.name, loc)}`}</T>
+            <T muted size="sm">{`${lt(building?.name, loc)} · ${lt(floor.name, loc)}`}</T>
             <T size="4xl" bold mono style={{ fontSize: 64, lineHeight: 68 }}>{room.code}</T>
             <T size="lg">{lt(room.name, loc)}</T>
             <View style={{ flexDirection: tx.row, gap: 6, flexWrap: "wrap" }}>

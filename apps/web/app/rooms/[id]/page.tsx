@@ -36,7 +36,7 @@ export default function RoomPage() {
             <div>
               <div className="label-caps">
                 <Link href={`/buildings/${building?.id}`} className="hover:text-fg">
-                  {building?.code}
+                  {lt(building?.name, loc)}
                 </Link>{" "}
                 ·{" "}
                 <Link href={`/floors/${floor?.id}?room=${room.id}`} className="hover:text-fg">
