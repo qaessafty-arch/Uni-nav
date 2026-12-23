@@ -24,7 +24,7 @@ export function BrandStyle({ branding }: { branding: University["branding"] | un
   return null;
 }
 
-/** The university logo when published, else the CAMPUS NAV mark. */
+/** The university logo when published, else the UNI NAV mark. */
 export function UniversityLogo({ branding, fallback }: { branding: University["branding"] | undefined; fallback: React.ReactNode }) {
   if (!branding?.logoUrl) return <>{fallback}</>;
   // eslint-disable-next-line @next/next/no-img-element

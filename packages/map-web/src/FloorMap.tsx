@@ -53,7 +53,7 @@ export interface FloorMapProps {
   height?: number | string;
 }
 
-const TONE_FILL = { free: "var(--cn-map-free)", busy: "var(--cn-map-busy)", mine: "var(--cn-accent-soft)" } as const;
+const TONE_FILL = { free: "var(--cn-map-free)", busy: "var(--cn-map-busy)", mine: "var(--cn-map-mine-fill)" } as const;
 
 const KIND_FILL: Record<string, string> = {
   room: "var(--cn-map-room)",
@@ -202,7 +202,7 @@ export function FloorMap(props: FloorMapProps) {
             const interactive = !!room && !!onRoomSelect;
             const tone = room ? roomTones?.[room.id] : undefined;
             const fill = selected ? "var(--cn-map-selected)" : tone ? TONE_FILL[tone] : KIND_FILL[el.kind] ?? "var(--cn-map-room)";
-            const stroke = selected ? "var(--cn-accent)" : tone === "mine" ? "var(--cn-accent)" : tone === "free" ? "var(--cn-map-free-stroke)" : "var(--cn-map-room-stroke)";
+            const stroke = selected ? "var(--cn-accent)" : tone === "mine" ? "var(--cn-map-mine)" : tone === "free" ? "var(--cn-map-free-stroke)" : "var(--cn-map-room-stroke)";
             const c = shapeCenter(el.shape);
             const label = room ? room.code : lt(el.label, locale);
             const bw = el.shape.type === "rect" ? el.shape.w : Math.max(...el.shape.points.map((p) => p[0])) - Math.min(...el.shape.points.map((p) => p[0]));

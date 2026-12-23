@@ -1,6 +1,6 @@
 import { FILLED_ICONS, ICONS, type IconName } from "@campusnav/tokens";
 
-/** Shared CAMPUS NAV icon (same set as the student app). */
+/** Shared UNI NAV icon (same set as the student app). */
 export function Icon({ d, name, className = "size-[18px]", label }: { d?: string; name?: IconName; className?: string; label?: string }) {
   const path = d ?? (name ? ICONS[name] : "");
   const filled = name ? FILLED_ICONS.has(name) : false;

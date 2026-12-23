@@ -75,13 +75,15 @@ export interface RealMapProps {
   padding: { start: number; bottom: number };
   /** Building height in metres for 3D, by building id. */
   heights?: Record<string, number>;
-  labels: { tilesFailed: string; zoomIn: string; zoomOut: string; reset: string; tilt3d: string; flat2d: string };
+  /** Called with the phone's position after "Find me"; the text it returns is shown on the map. */
+  onLocated?: (at: LngLat) => React.ReactNode;
+  labels: { find: string; locating: string; denied: string; locateFailed: string; close: string; tilesFailed: string; zoomIn: string; zoomOut: string; reset: string; tilt3d: string; flat2d: string };
 }
 
 const KEY_3D = "campusnav.realmap3d";
 const LAYERS_3D = ["osm-3d", "buildings-3d"];
 
-export default function RealMap({ geo, buildings, walkways = [], selectedId, locale, onSelect, onUnavailable, padding, heights = {}, labels }: RealMapProps) {
+export default function RealMap({ geo, buildings, walkways = [], selectedId, locale, onSelect, onUnavailable, padding, heights = {}, onLocated, labels }: RealMapProps) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
@@ -96,6 +98,37 @@ export default function RealMap({ geo, buildings, walkways = [], selectedId, loc
       return false;
     }
   });
+  const gps = useRef<maplibregl.Marker | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [gpsNote, setGpsNote] = useState<React.ReactNode>(null);
+  /** One position, on request. It moves the dot and picks a starting point; it is never stored or sent. */
+  const locate = () => {
+    if (!navigator.geolocation) return setGpsNote(labels.locateFailed);
+    setLocating(true);
+    setGpsNote(null);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setLocating(false);
+        const at: LngLat = [coords.longitude, coords.latitude];
+        const m = map.current;
+        if (!m) return;
+        if (!gps.current) {
+          const el = document.createElement("div");
+          el.className = "cn-gps";
+          el.dataset.testid = "gps-dot";
+          gps.current = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(m);
+        } else gps.current.setLngLat(at);
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        m.easeTo({ center: at, zoom: Math.max(m.getZoom(), 17), duration: reduce ? 0 : 700 });
+        setGpsNote(onLocated?.(at) ?? null);
+      },
+      (e) => {
+        setLocating(false);
+        setGpsNote(e.code === e.PERMISSION_DENIED ? labels.denied : labels.locateFailed);
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 15_000 },
+    );
+  };
   const placed = buildings.filter((b) => b.geo && b.geo.footprint.length >= 3);
 
   useEffect(() => {
@@ -270,7 +303,16 @@ export default function RealMap({ geo, buildings, walkways = [], selectedId, loc
           {labels.tilesFailed}
         </div>
       ) : null}
+      {gpsNote || locating ? (
+        <div className="absolute inset-x-3 top-16 md:start-auto md:w-80 z-[6] cn-panel p-3 text-sm flex items-start gap-2 shadow-lg" role="status" data-testid="gps-note">
+          <div className="flex-1 min-w-0">{locating ? labels.locating : gpsNote}</div>
+          {gpsNote ? (
+            <button type="button" className="p-1 text-muted hover:text-fg" aria-label={labels.close} onClick={() => setGpsNote(null)}><Icon name="close" className="size-4" /></button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="cn3d-controls">
+        <button type="button" className="cn3d-btn cn-keep" onClick={locate} disabled={locating} aria-label={labels.find} title={labels.find} data-testid="find-me"><Icon name="nearby" /></button>
         <button type="button" className={btn} onClick={() => map.current?.zoomIn()} aria-label={labels.zoomIn} title={labels.zoomIn}><Icon name="plus" /></button>
         <button type="button" className={btn} onClick={() => map.current?.zoomOut()} aria-label={labels.zoomOut} title={labels.zoomOut}><Icon name="minus" /></button>
         <button type="button" className={btn} onClick={() => map.current?.easeTo({ center: geo.center, zoom: geo.zoom, bearing: geo.bearing ?? 0, pitch: tilted ? 55 : 0 })} aria-label={labels.reset} title={labels.reset}><Icon name="reset" /></button>

@@ -261,7 +261,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="cn-tabbar2 md:hidden" aria-label="Primary">
         {TABS.map((n) => (
           <Link key={n.href} href={n.href} aria-current={isActive(n.href) ? "page" : undefined} className="cn-tab2">
-            <IconBase d={n.icon} />
+            {n.href === "/scan" ? <span className="cn-tab2-fab cn-tab2-scan"><IconBase d={n.icon} /></span> : <IconBase d={n.icon} />}
             <span>{t(n.key)}</span>
           </Link>
         ))}

@@ -1,4 +1,4 @@
-# CAMPUS NAV
+# UNI NAV
 
 **A NULL-TECH product.** Smart campus navigation: *find my lecture, find my lecturer, and navigate there.*
 

@@ -439,6 +439,9 @@ describe("closures and problem reports", () => {
       await expectDenied(q("select 1 from public.problem_reports"));
       await expectDenied(q("insert into public.problem_reports (university_id, category, message) values ($1, 'other', 'direct insert')", [A]));
       await expect(q("select public.submit_problem_report($1, 'other', 'x')", [A])).rejects.toThrow(/check/);
+      // Poll answers are accepted from anyone, and stay as unreadable to the public as other reports.
+      const poll = await q("select public.submit_problem_report($1, 'feedback_poll', 'poll:find_room') as id", [A]);
+      expect(poll.rows[0].id).toBeTruthy();
       await expect(q("select public.submit_problem_report($1, 'spam', 'valid length text')", [A])).rejects.toThrow(/check/);
       await expect(q("select public.submit_problem_report($1, 'other', $2)", [A, "a".repeat(1001)])).rejects.toThrow(/check/);
       // Unpublished university B is not readable by anonymous users

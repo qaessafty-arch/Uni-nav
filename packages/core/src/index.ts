@@ -18,3 +18,5 @@ export * from "./access/access";
 export * from "./assistant";
 export * from "./map/svg";
 export * from "./map/geo";
+export * from "./assistant/ask";
+export * from "./timetable/campus-live";

@@ -21,7 +21,7 @@ export default function CampusSelectPage() {
     <div className="min-h-dvh mx-auto max-w-lg px-6 py-10">
       <div className="flex items-center gap-2 mb-10">
         <Logo />
-        <span className="mono font-semibold tracking-wider">CAMPUS NAV</span>
+        <span className="mono font-semibold tracking-wider">UNI NAV</span>
       </div>
       <h1 className="cn-display cn-display-lg">{t("campus.select")}</h1>
       <p className="text-muted mt-2">{t("campus.selectHint")}</p>

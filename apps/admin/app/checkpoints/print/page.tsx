@@ -41,7 +41,7 @@ function PrintInner() {
         {list.map((cp) => (
           <div key={cp.id} className="border-2 border-fg print:border-black p-5 break-inside-avoid flex flex-col items-center text-center bg-white text-black">
             <div className="w-full flex justify-between text-[10px] font-mono tracking-widest">
-              <span>CAMPUS NAV</span>
+              <span>UNI NAV</span>
               <span>{uni?.branding.productName ?? uni?.shortName}</span>
             </div>
             <div className="w-48 h-48 my-3" dangerouslySetInnerHTML={{ __html: svgs[cp.id] ?? "" }} aria-label="QR code" />

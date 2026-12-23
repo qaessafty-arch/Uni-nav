@@ -285,3 +285,28 @@ export function sameOutline(a: readonly LngLat[] | null | undefined, b: readonly
   const key = (r: readonly LngLat[]) => r.map(([x, y]) => `${x.toFixed(5)},${y.toFixed(5)}`).sort().join("|");
   return key(a) === key(b);
 }
+
+/**
+ * The placed building closest to a real-world position, with the distance to
+ * its outline in metres (0 when inside). Null when nothing is placed.
+ */
+export function nearestBuilding<B extends { geo?: { footprint: LngLat[] } | null }>(buildings: readonly B[], at: LngLat): { building: B; distanceM: number } | null {
+  const kx = 111320 * Math.cos((at[1] * Math.PI) / 180);
+  const ky = 110540;
+  let best: { building: B; distanceM: number } | null = null;
+  for (const building of buildings) {
+    const ring = building.geo?.footprint;
+    if (!ring || ring.length < 3) continue;
+    const pts = ring.map((p) => [(p[0] - at[0]) * kx, (p[1] - at[1]) * ky] as const);
+    let distanceM = Infinity;
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length]!;
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy || 1)));
+      distanceM = Math.min(distanceM, Math.hypot(a[0] + t * dx, a[1] + t * dy));
+    });
+    if (pointInRing(at, ring)) distanceM = 0;
+    if (!best || distanceM < best.distanceM) best = { building, distanceM };
+  }
+  return best;
+}

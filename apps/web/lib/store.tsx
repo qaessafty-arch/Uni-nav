@@ -78,7 +78,7 @@ export interface HistoryItem {
 
 const DEFAULT_PREFS: Prefs = {
   locale: "en",
-  theme: "light",
+  theme: "dark",
   style: "minimal",
   universityId: null,
   groupId: null,

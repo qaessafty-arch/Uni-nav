@@ -11,7 +11,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildingHeightM, featureOn, roomTonesAt, todaySummary, isClosureActive, lt, nearestNode, relevantClosures, type Building, type CampusBundle, type Floor, type SearchIndex, type SearchResult } from "@campusnav/core";
+import { campusLive, buildingHeightM, featureOn, roomTonesAt, todaySummary, isClosureActive, lt, nearestNode, relevantClosures, type Building, type CampusBundle, type Floor, type SearchIndex, type SearchResult } from "@campusnav/core";
 import { FloorMap } from "@campusnav/map-web";
 import { useApp } from "@/lib/store";
 import { lookup, floorsOf } from "@/lib/lookup";
@@ -22,7 +22,9 @@ import { CampusMap2D } from "./CampusMap2D";
 import { mapLabels } from "./MapLabels";
 import { FACILITIES } from "./Blocks";
 import { LectureCard } from "./LectureCard";
-import { TodayCard } from "./TodayCard";
+import { GpsNote } from "./GpsNote";
+import { PollCard } from "./PollCard";
+import { TodayCard, UpNext } from "./TodayCard";
 import { PrayerCard } from "./PrayerCard";
 import { SafeBoundary } from "./SafeBoundary";
 import { BuildingMark, HoursTable, OpenStatusLine } from "./BuildingMark";
@@ -87,6 +89,13 @@ function useExplorerState() {
   return [state, set] as const;
 }
 
+/** Keeps the previous object while its contents are the same, so the minute tick doesn't rebuild the 3D scene. */
+function useStable<T>(value: T): T {
+  const key = JSON.stringify(value);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => value, [key]);
+}
+
 export function Explorer({ bundle, index }: { bundle: CampusBundle; index: SearchIndex }) {
   const { t, prefs, start, setStart, saved, history, toggleSaved, student } = useApp();
   const router = useRouter();
@@ -131,7 +140,12 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
   const campus = bundle.campuses.find((c) => c.id === building?.campusId) ?? bundle.campuses[0];
   const isDemo = bundle.university.dataStatus === "demo";
   const startNode = start ? l.nodes.get(start.nodeId) : undefined;
-  const now = useMemo(() => new Date(), []);
+  // Refreshed every minute so "open", "free" and "in class" stay true while the map is left open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (building || room) setCollapsed(false);
@@ -164,11 +178,22 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
 
   // Live room status (free / busy / my next class); only when bookings are known (students, staff).
   const canLive = student.access.kind !== "visitor" && featureOn(bundle.university.settings, "freeRooms");
-  const tones = useMemo(
+  const tones = useStable(useMemo(
     () => (canLive && live ? roomTonesAt(bundle, now, todaySummary(bundle, now, prefs.groupId).groupId) : undefined),
     [canLive, live, bundle, now, prefs.groupId],
-  );
+  ));
   const hasTones = !!tones && Object.keys(tones).length > 0;
+
+  // What each building is doing now: lights its windows and adds a line to its label.
+  const liveNotes = useStable(useMemo(() => {
+    const groupId = canLive ? todaySummary(bundle, now, prefs.groupId).groupId : null;
+    return Object.fromEntries(
+      Object.entries(campusLive(bundle, now, { groupId, startNodeId: start?.nodeId })).map(([id, b]) => [
+        id,
+        { open: b.open, note: [canLive && b.freeRooms ? t("live.freeRooms", { n: b.freeRooms }) : "", b.lecturers ? t("live.lecturers", { n: b.lecturers }) : ""].filter(Boolean).join(" · ") || undefined },
+      ]),
+    );
+  }, [canLive, bundle, now, prefs.groupId, start?.nodeId, t]));
 
   // Memoised so the 3D scene only rebuilds when something relevant changes.
   const spec = useMemo<Scene3DSpec | null>(() => {
@@ -182,15 +207,16 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
         hideOtherFloors: onlyFloor,
         selectedRoomId: room?.id ?? null,
         roomTones: tones,
+        theme: prefs.theme,
         route: null,
         startNodeId: startNode && floors.some((f) => f.id === startNode.floorId) ? startNode.id : null,
         destinationNodeId: room?.entranceNodeId ?? null,
         locale: loc,
         floorLabel: (f: Floor) => `${floorShort(f)} · ${lt(f.name, loc)}`,
       };
-    return { type: "campus", campusId: campus.id, selectedBuildingId: building?.id ?? null, locale: loc };
+    return { type: "campus", campusId: campus.id, selectedBuildingId: building?.id ?? null, locale: loc, live: liveNotes, theme: prefs.theme };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [campus?.id, inside, building?.id, floor?.id, exploded, onlyFloor, room?.id, startNode?.id, loc, bundle, tones]);
+  }, [campus?.id, inside, building?.id, floor?.id, exploded, onlyFloor, room?.id, startNode?.id, loc, bundle, tones, liveNotes, prefs.theme]);
   const focusKey = inside ? `b:${building?.id}:${floor?.id ?? "all"}:${exploded}:${onlyFloor}` : `c:${building?.id ?? ""}`;
 
   const labels3d = { zoomIn: t("map.zoomIn"), zoomOut: t("map.zoomOut"), rotate: t("explore.rotate"), reset: t("map.reset"), canvas: t("explore.canvas") };
@@ -214,7 +240,8 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
         onUnavailable={() => setNoMap(true)}
         padding={insets}
         heights={heights3d}
-        labels={{ tilesFailed: t("explore.tilesFailed"), zoomIn: t("map.zoomIn"), zoomOut: t("map.zoomOut"), reset: t("map.reset"), tilt3d: t("map.tilt3d"), flat2d: t("map.flat2d") }}
+        onLocated={(at) => <GpsNote bundle={bundle} at={at} />}
+        labels={{ find: t("gps.find"), locating: t("gps.locating"), denied: t("gps.denied"), locateFailed: t("gps.failed"), close: t("common.close"), tilesFailed: t("explore.tilesFailed"), zoomIn: t("map.zoomIn"), zoomOut: t("map.zoomOut"), reset: t("map.reset"), tilt3d: t("map.tilt3d"), flat2d: t("map.flat2d") }}
       />
     );
   } else if ((inside ? indoorView : view) === "3d" && spec) {
@@ -388,6 +415,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
             </Link>
           ))}
         </div>
+        <SafeBoundary><TodayCard bundle={bundle} /></SafeBoundary>
         {closures.active.length || closures.upcoming.length ? (
           <div className="text-sm border-s-2 border-warn ps-3" role="note">
             <span className="font-medium">{t("home.closures")}</span>{" "}
@@ -396,7 +424,6 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
           </div>
         ) : null}
         {featureOn(settings, "prayer") ? <SafeBoundary><PrayerCard bundle={bundle} /></SafeBoundary> : null}
-        <SafeBoundary><TodayCard bundle={bundle} /></SafeBoundary>
         {start && featureOn(settings, "shareLocation") ? (
           <ShareButton path={`/navigate?to=${encodeURIComponent(`node:${start.nodeId}`)}`} label={t("share.myLocation")} title={t("share.myLocationHint")} className="!min-h-10" />
         ) : null}
@@ -432,6 +459,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
           </ul>
           {placed.length === 0 ? <p className="text-sm text-muted mt-2">{t("explore.notPlaced")}</p> : null}
         </div>
+        <SafeBoundary><PollCard bundle={bundle} /></SafeBoundary>
       </div>
     );
   }
@@ -457,10 +485,10 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
         {no3d && (inside ? indoorView : view) !== "map" ? <span className="cn-mapbadge" role="status">{t("explore.no3d")}</span> : (inside ? indoorView : view) === "3d" ? (
           !inside && campusPlaced.length ? (
             <>
-              <span className="cn-mapbadge hidden md:inline-flex">{t("explore.real3d")}</span>
+              <span className="cn-mapbadge hidden md:inline-flex max-w-sm">{t("explore.real3d")} {t("explore.decor")}</span>
               {campusUnplaced ? <span className="cn-mapbadge !text-warn">{t("explore.unplaced3d", { n: campusUnplaced })}</span> : null}
             </>
-          ) : <span className="cn-mapbadge hidden md:inline-flex">{t("explore.schematic")}</span>
+          ) : <span className="cn-mapbadge hidden md:inline-flex max-w-sm">{t("explore.schematic")}{inside ? "" : ` ${t("explore.decor")}`}</span>
         ) : !inside && view === "map" && !bundle.buildings.some((b) => b.geo) ? <span className="cn-mapbadge">{t("explore.noneOnRealMap")}</span> : null}
         {isDemo ? <span className="cn-mapbadge !text-warn max-md:!hidden">{t("data.demo")}</span> : null}
         {canLive && inside ? (
@@ -472,7 +500,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
           <div className="cn-mapbadge flex items-center gap-3" data-testid="live-legend" role="note" title={t("free.caveat")}>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[var(--cn-map-free-stroke)]" aria-hidden />{t("live.free")}</span>
             <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[var(--cn-border-strong)]" aria-hidden />{t("live.busy")}</span>
-            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" aria-hidden />{t("live.mine")}</span>
+            <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[var(--cn-map-mine)]" aria-hidden />{t("live.mine")}</span>
           </div>
         ) : null}
       </div>
@@ -529,6 +557,7 @@ export function Explorer({ bundle, index }: { bundle: CampusBundle; index: Searc
               <h1 className="font-semibold text-lg leading-tight">{lt(bundle.university.name, loc)}</h1>
             </div>
           ) : null}
+          {!building && collapsed ? <div className="md:hidden"><SafeBoundary><UpNext bundle={bundle} /></SafeBoundary></div> : null}
           <MapSearch bundle={bundle} index={index} onPick={pickResult} />
           <p className="text-xs text-muted flex items-center gap-2 min-w-0">
             <span className={cx("cn-dot", startNode ? "bg-accent" : "bg-[var(--cn-text-faint)]")} aria-hidden />

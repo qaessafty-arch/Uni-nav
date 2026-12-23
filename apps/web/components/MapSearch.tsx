@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { search, type CampusBundle, type SearchIndex, type SearchResult } from "@campusnav/core";
 import { useApp } from "@/lib/store";
@@ -24,6 +26,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
 /** Search box that selects results in place (the map focuses them) instead of leaving the page. */
 export function MapSearch({ bundle, index, onPick }: { bundle: CampusBundle; index: SearchIndex; onPick: (r: SearchResult) => void }) {
   const { t } = useApp();
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -71,6 +74,7 @@ export function MapSearch({ bundle, index, onPick }: { bundle: CampusBundle; ind
             } else if (e.key === "Enter") {
               e.preventDefault();
               if (results[active]) pick(results[active]!);
+              else if (q.trim()) router.push(`/assistant?q=${encodeURIComponent(q.trim())}`);
             } else if (e.key === "Escape") setOpen(false);
           }}
         />
@@ -82,7 +86,7 @@ export function MapSearch({ bundle, index, onPick }: { bundle: CampusBundle; ind
       </div>
       {open && q.trim() ? (
         <ul id={`${id}-list`} role="listbox" aria-label={t("palette.results")} className="absolute z-30 mt-1 w-full cn-panel overflow-hidden py-1 max-h-[50vh] overflow-y-auto">
-          {results.length === 0 ? <li className="px-4 py-3 text-sm text-muted">{t("palette.empty")}</li> : null}
+          {results.length === 0 ? <li className="px-4 pt-3 text-sm text-muted">{t("palette.empty")}</li> : null}
           {results.map((r, i) => {
             const { title, subtitle } = text(r);
             return (
@@ -106,6 +110,12 @@ export function MapSearch({ bundle, index, onPick }: { bundle: CampusBundle; ind
               </li>
             );
           })}
+            <li role="presentation">
+              <Link href={`/assistant?q=${encodeURIComponent(q.trim())}`} className="cn-option !min-h-12 text-accent font-medium" onMouseDown={(e) => e.preventDefault()} data-testid="search-ask">
+                <Icon d={I.ask} className="size-5 shrink-0" />
+                <span className="truncate">{t("ask.searchFor", { q: q.trim() })}</span>
+              </Link>
+            </li>
         </ul>
       ) : null}
     </div>

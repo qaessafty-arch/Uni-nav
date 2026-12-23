@@ -4,7 +4,7 @@ import "./globals.css";
 import { Shell } from "@/components/Shell";
 
 export const metadata: Metadata = {
-  title: { default: "CAMPUS NAV Admin", template: "%s · CAMPUS NAV Admin" },
+  title: { default: "UNI NAV Admin", template: "%s · UNI NAV Admin" },
   robots: { index: false, follow: false },
   icons: { icon: [{ url: "/favicon-32.png", sizes: "32x32", type: "image/png" }, { url: "/icon.png", sizes: "192x192", type: "image/png" }], apple: "/icon.png" },
 };

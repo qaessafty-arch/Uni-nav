@@ -1,4 +1,4 @@
-/** CAMPUS NAV mark: a square grid cell with a route vector — NULL-TECH geometric language. */
+/** UNI NAV mark: a square grid cell with a route vector — NULL-TECH geometric language. */
 export function Logo({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>

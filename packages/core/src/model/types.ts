@@ -1,5 +1,5 @@
 /**
- * CAMPUS NAV domain model.
+ * UNI NAV domain model.
  *
  * Every tenant-owned record carries `universityId`. The backend enforces tenant
  * isolation (Postgres RLS); these types only describe shape.
@@ -406,7 +406,8 @@ export interface Closure {
   endsAt?: string | null; // ISO timestamp; null = until reopened
 }
 
-export type ProblemCategory = "wrong_location" | "blocked_path" | "wrong_directions" | "wrong_info" | "accessibility" | "other";
+export type ProblemCategory = "wrong_location" | "blocked_path" | "wrong_directions" | "wrong_info" | "accessibility" | "other" | "feedback_poll";
+/** What the report form offers (poll answers come from the home card instead). */
 export const PROBLEM_CATEGORIES: readonly ProblemCategory[] = ["wrong_location", "blocked_path", "wrong_directions", "wrong_info", "accessibility", "other"];
 export type ProblemStatus = "open" | "in_progress" | "resolved" | "rejected";
 

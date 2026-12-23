@@ -638,7 +638,7 @@ insert into public.schedule_changes (id, university_id, entry_id, date, type, ne
 on conflict (id) do nothing;
 
 insert into public.announcements (id, university_id, title, body, published_at, expires_at, priority) values
-  ('af3be091-ac98-4ae8-adf0-3baaae5331d3', '428a3a64-8fef-450d-824a-163e8f2fc957', '{"en":"This is a demonstration environment","ckb":"ئەمە ژینگەیەکی نموونەییە","ar":"هذه بيئة تجريبية"}'::jsonb, '{"en":"All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate CAMPUS NAV.","ckb":"هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی CAMPUS NAV ن.","ar":"جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض CAMPUS NAV."}'::jsonb, '2026-09-01T08:00:00Z', NULL, 'important'),
+  ('af3be091-ac98-4ae8-adf0-3baaae5331d3', '428a3a64-8fef-450d-824a-163e8f2fc957', '{"en":"This is a demonstration environment","ckb":"ئەمە ژینگەیەکی نموونەییە","ar":"هذه بيئة تجريبية"}'::jsonb, '{"en":"All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate UNI NAV.","ckb":"هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی UNI NAV ن.","ar":"جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض UNI NAV."}'::jsonb, '2026-09-01T08:00:00Z', NULL, 'important'),
   ('3d2c1e34-8b4d-4234-a1bf-c6b757deaab7', '428a3a64-8fef-450d-824a-163e8f2fc957', '{"en":"Demo notice: Room 204 lecture moved on 8 Nov","ckb":"ئاگاداری: وانەی ژووری ٢٠٤ گوازرایەوە","ar":"إشعار: نقل محاضرة الغرفة 204"}'::jsonb, '{"en":"Demo Introduction to Programming (Stage 1, Group A) meets in Room 210 on 8 November 2026."}'::jsonb, '2026-11-01T08:00:00Z', '2026-11-09T00:00:00Z', 'normal')
 on conflict (id) do nothing;
 

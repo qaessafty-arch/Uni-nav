@@ -22,7 +22,7 @@ export default function Onboarding() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg, padding: 24 }}>
       <View style={{ flexDirection: tx.row, justifyContent: "space-between", alignItems: "center" }}>
-        <T mono bold>CAMPUS NAV</T>
+        <T mono bold>UNI NAV</T>
         <Pressable onPress={finish} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}>
           <T muted>{t("onboarding.skip")}</T>
         </Pressable>

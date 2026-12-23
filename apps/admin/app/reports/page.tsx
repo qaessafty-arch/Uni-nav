@@ -12,6 +12,7 @@ const CATEGORY: Record<ProblemReport["category"], string> = {
   wrong_info: "Wrong name or details",
   accessibility: "Accessibility",
   other: "Other",
+  feedback_poll: "Student poll",
 };
 const STATUS: { value: ProblemStatus; label: string; tone: "warn" | "info" | "accent" | "neutral" }[] = [
   { value: "open", label: "Open", tone: "warn" },
@@ -20,9 +21,42 @@ const STATUS: { value: ProblemStatus; label: string; tone: "warn" | "info" | "ac
   { value: "rejected", label: "Rejected", tone: "neutral" },
 ];
 
+/** Answers to the one-tap student poll, as sent by the app ("poll:find_room"). */
+const POLL: Record<string, string> = {
+  "poll:find_room": "Finding rooms",
+  "poll:free_room": "Finding a free room",
+  "poll:changes": "Missing class changes",
+  "poll:files": "Getting lecture files",
+  "poll:lecturer": "Finding lecturers",
+  "poll:queues": "Queues",
+};
+
+function PollResults({ answers }: { answers: ProblemReport[] }) {
+  if (!answers.length) return null;
+  const rows = Object.entries(POLL).map(([k, label]) => ({ label, n: answers.filter((a) => a.message === k).length })).sort((a, b) => b.n - a.n);
+  const total = rows.reduce((s, r) => s + r.n, 0);
+  return (
+    <section className="cn-panel p-4 mb-6 max-w-2xl" aria-labelledby="poll-h" data-testid="poll-results">
+      <h2 id="poll-h" className="font-semibold">What wastes most of your time on campus?</h2>
+      <p className="text-sm text-muted mb-3">{total} anonymous {total === 1 ? "answer" : "answers"} from the student app. One per phone, so treat it as a signal, not a census.</p>
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.label} className="grid grid-cols-[11rem_1fr_2.5rem] items-center gap-3 text-sm">
+            <span>{r.label}</span>
+            <span className="cn-progress" aria-hidden><span style={{ width: `${total ? (r.n / total) * 100 : 0}%` }} /></span>
+            <span className="text-end tabular-nums font-semibold">{r.n}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function ReportsPage() {
   const { universityId, can, bump, toast } = useAdmin();
-  const { rows } = useTable<ProblemReport>("problem_reports");
+  const { rows: all } = useTable<ProblemReport>("problem_reports");
+  // Poll answers are counted above; only real problems go in the queue.
+  const rows = all?.filter((r) => r.category !== "feedback_poll");
   const { rows: rooms } = useTable<Room>("rooms");
   const { rows: nodes } = useTable<NavNode>("navigation_nodes");
   const [filter, setFilter] = useState<ProblemStatus | "all">("open");
@@ -55,6 +89,7 @@ export default function ReportsPage() {
     <div>
       <PageTitle eyebrow="Overview">Problem reports</PageTitle>
       <p className="text-muted max-w-2xl -mt-4 mb-6">Reports sent by students and visitors from the app (no names or contact details are collected). Fix the data, then mark the report resolved. Every change is in the audit log.</p>
+      <PollResults answers={(all ?? []).filter((r) => r.category === "feedback_poll")} />
       <div className="cn-scroll-x mb-5" role="tablist" aria-label="Filter by status">
         {[...STATUS, { value: "all" as const, label: "All", tone: "neutral" as const }].map((s) => (
           <button key={s.value} role="tab" aria-selected={filter === s.value} aria-pressed={filter === s.value} className="cn-chip !min-h-9" onClick={() => setFilter(s.value)}>

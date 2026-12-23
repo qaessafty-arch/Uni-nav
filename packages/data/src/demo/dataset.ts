@@ -589,9 +589,9 @@ export const demoAnnouncements: Announcement[] = [
     universityId: U,
     title: T("This is a demonstration environment", "ئەمە ژینگەیەکی نموونەییە", "هذه بيئة تجريبية"),
     body: T(
-      "All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate CAMPUS NAV.",
-      "هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی CAMPUS NAV ن.",
-      "جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض CAMPUS NAV.",
+      "All buildings, rooms, lecturers and timetables shown for Demo University are fictional and exist only to demonstrate UNI NAV.",
+      "هەموو بیناکان، ژوورەکان، مامۆستایان و خشتەکان خەیاڵین و تەنها بۆ نیشاندانی UNI NAV ن.",
+      "جميع المباني والقاعات والمحاضرين والجداول وهمية وموجودة فقط لعرض UNI NAV.",
     ),
     publishedAt: "2026-09-01T08:00:00Z",
     expiresAt: null,

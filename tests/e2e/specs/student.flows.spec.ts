@@ -69,14 +69,14 @@ test("QR scanner rejects unknown, disabled and expired codes", async ({ page }) 
   await page.goto(`${BASE}/scan`);
   await page.getByPlaceholder("Code printed under the QR").fill("javascript:alert(1)");
   await page.getByRole("button", { name: "Use code" }).click();
-  await expect(page.getByText("not a recognised CAMPUS NAV checkpoint").first()).toBeVisible();
+  await expect(page.getByText("not a recognised UNI NAV checkpoint").first()).toBeVisible();
   await page.getByPlaceholder("Code printed under the QR").fill("DEMOdisabledCheckpoint");
   await page.getByRole("button", { name: "Use code" }).click();
   await expect(page.getByText("disabled by the university")).toBeVisible();
   await page.goto(`${BASE}/q/DEMOexpiredCheckpoint1`);
   await expect(page.getByText("This checkpoint has expired.")).toBeVisible();
   await page.goto(`${BASE}/q/ZZZZZZZZZZZZZZZZZZZZZZ`);
-  await expect(page.getByText("not a recognised CAMPUS NAV checkpoint")).toBeVisible();
+  await expect(page.getByText("not a recognised UNI NAV checkpoint")).toBeVisible();
 });
 
 test("student finds a lecturer and navigates to their office", async ({ page }) => {

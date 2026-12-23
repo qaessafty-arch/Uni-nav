@@ -1,15 +1,15 @@
 /**
- * NULL-TECH / CAMPUS NAV design tokens.
+ * NULL-TECH / UNI NAV design tokens.
  * Shared by web (CSS variables / Tailwind) and React Native (StyleSheet).
  */
 
 export const palette = {
-  ink950: "#0F1115",
-  ink900: "#161A20",
-  ink850: "#1C2128",
-  ink800: "#12151A",
-  ink700: "#262C35",
-  ink600: "#343C47",
+  ink950: "#0B0B0D",
+  ink900: "#141417",
+  ink850: "#1C1C20",
+  ink800: "#0F0F12",
+  ink700: "#26262C",
+  ink600: "#3A3A42",
   gray500: "#6B7280",
   gray400: "#9AA3AE",
   gray300: "#C9CED6",
@@ -20,6 +20,11 @@ export const palette = {
   blue400: "#6B9BF2",
   blue50: "#EAF0FD",
   blue950: "#16233F",
+  /** NULL-TECH red, tuned to meet AA as text and behind white (light) / near-black (dark). */
+  brand600: "#D3162A",
+  brand400: "#FF5A67",
+  brand50: "#FDECEE",
+  brand950: "#351519",
   amber600: "#B45309",
   amber400: "#F2B04A",
   red600: "#B91C1C",
@@ -29,8 +34,9 @@ export const palette = {
 } as const;
 
 /**
- * Calm, professional palette: neutral surfaces, one university-blue accent for
- * primary actions, selection, routes and "you are here". Light is the default.
+ * Neutral surfaces with one NULL-TECH red accent for primary actions and
+ * selection; a university's own brand colour replaces it. Routes and "my class"
+ * stay blue, because red on a map reads as blocked or occupied.
  */
 export const colors = {
   dark: {
@@ -43,21 +49,21 @@ export const colors = {
     text: "#E8EAED",
     textMuted: palette.gray400,
     textFaint: "#7C8591",
-    accent: palette.blue400,
-    accentText: "#0B1220",
-    accentSoft: palette.blue950,
+    accent: palette.brand400,
+    accentText: "#14060A",
+    accentSoft: palette.brand950,
     warning: palette.amber400,
     danger: palette.red400,
     info: palette.teal400,
     // Map
-    mapBg: "#13161B",
+    mapBg: "#101013",
     mapRoom: "#1F242C",
     mapRoomStroke: "#3A424E",
     mapCorridor: "#181C22",
     mapStairs: "#2A2620",
     mapElevator: "#1E2836",
     mapToilet: "#1D2A30",
-    mapSelected: palette.blue950,
+    mapSelected: "#3F181D",
     mapRoute: palette.blue400,
   },
   light: {
@@ -70,9 +76,9 @@ export const colors = {
     text: "#111827",
     textMuted: "#4B5563",
     textFaint: "#6B7280",
-    accent: palette.blue600,
+    accent: palette.brand600,
     accentText: "#FFFFFF",
-    accentSoft: palette.blue50,
+    accentSoft: palette.brand50,
     warning: palette.amber600,
     danger: palette.red600,
     info: palette.teal600,
@@ -83,7 +89,7 @@ export const colors = {
     mapStairs: "#F6EFE3",
     mapElevator: "#E7EEFB",
     mapToilet: "#E6F3F6",
-    mapSelected: "#D6E3FC",
+    mapSelected: "#FAD7DB",
     mapRoute: palette.blue600,
   },
 } as const;
@@ -162,7 +168,7 @@ export const touchTarget = 44;
 
 export const brand = {
   studio: "NULL-TECH",
-  product: "CAMPUS NAV",
+  product: "UNI NAV",
 } as const;
 export * from "./icons";
 export * from "./brand";

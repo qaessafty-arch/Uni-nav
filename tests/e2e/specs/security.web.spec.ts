@@ -8,7 +8,7 @@ test("security headers are set on the student app", async ({ request }) => {
   expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(h["x-frame-options"]).toBe("DENY");
   expect(h["x-content-type-options"]).toBe("nosniff");
-  expect(h["permissions-policy"]).toContain("geolocation=()");
+  expect(h["permissions-policy"]).toContain("geolocation=(self)");
   expect(h["x-powered-by"]).toBeUndefined();
 });
 

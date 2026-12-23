@@ -1291,3 +1291,90 @@ html[dir="rtl"] .cn-btn {
     color: var(--cn-accent-text);
   }
 }
+
+/* ───────────────────────── UNI NAV 2: live map, up-next bar, Ask ───────────────────────── */
+@layer components {
+  /* Sky behind the 3D campus: day in the light theme, night in the dark one. */
+  .cn3d {
+    background: linear-gradient(#cfe3f5, #eef4f8 55%, #f3f3ee);
+  }
+  [data-theme="dark"] .cn3d {
+    background: radial-gradient(ellipse at 50% 110%, #27304a, #12141f 55%, #0b0b0d);
+  }
+  .cn3d-label em {
+    font: 600 11px/1.3 "Inter Variable", "Noto Sans Arabic", system-ui, sans-serif;
+    color: var(--cn-ok);
+  }
+  .cn3d-label-accent em {
+    color: inherit;
+  }
+  .cn3d-dot::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-inline-end: 5px;
+    border-radius: 999px;
+    background: var(--cn-text-faint);
+  }
+  .cn3d-dot-open::before {
+    background: var(--cn-map-free-stroke);
+  }
+  .cn3d-label-accent .cn3d-dot::before {
+    background: currentColor;
+  }
+  /* The class that is on or coming up, always in view on phones. */
+  .cn-upnext {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+    border-radius: 12px;
+    background: var(--cn-accent-soft);
+  }
+  html[dir="rtl"] .cn-upnext {
+    padding: 0.5rem 0.875rem 0.5rem 0.5rem;
+  }
+  html[data-style="brutal"] .cn-upnext,
+  html[data-style="editorial"] .cn-upnext {
+    border-radius: 0;
+  }
+  .cn-tab2-scan {
+    width: 48px;
+    height: 48px;
+    margin-top: -20px;
+  }
+  @media (max-width: 767.98px) {
+    .cn-sidepanel {
+      max-height: 68%;
+    }
+    .cn-sidepanel[data-collapsed="true"] {
+      max-height: 196px;
+    }
+    .cn-sidepanel[data-collapsed="true"]:has(.cn-upnext) {
+      max-height: 204px;
+    }
+    /* "Find me" stays on phones: there is no gesture for it. */
+    .cn3d-controls .cn3d-btn.cn-keep {
+      display: grid;
+    }
+  }
+  /* You-are-here dot on the real map. */
+  .cn-gps {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: #2f6bea;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 8px color-mix(in srgb, #2f6bea 22%, transparent), 0 1px 6px rgba(0, 0, 0, 0.4);
+  }
+  .cn-ask-q {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: 0.5rem 0.875rem;
+    border-radius: 14px;
+    border-end-end-radius: 4px;
+    background: var(--cn-accent);
+    color: var(--cn-accent-text);
+  }
+}

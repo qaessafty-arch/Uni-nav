@@ -337,7 +337,7 @@ export const closureSchema = z
   })
   .refine((c) => !c.endsAt || Date.parse(c.endsAt) > Date.parse(c.startsAt), { message: "end_before_start", path: ["endsAt"] });
 
-export const problemCategorySchema = z.enum(["wrong_location", "blocked_path", "wrong_directions", "wrong_info", "accessibility", "other"]);
+export const problemCategorySchema = z.enum(["wrong_location", "blocked_path", "wrong_directions", "wrong_info", "accessibility", "other", "feedback_poll"]);
 
 /** What a student/visitor may submit. Free text is length-limited; no personal fields exist. */
 export const problemReportInputSchema = z.object({

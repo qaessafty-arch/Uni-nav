@@ -187,7 +187,7 @@ function Login() {
       <div className="cn-card w-full max-w-sm !bg-bg p-7">
         <div className="flex items-center gap-2 mb-6">
           <Logo />
-          <span className="mono font-semibold tracking-wider">CAMPUS NAV</span>
+          <span className="mono font-semibold tracking-wider">UNI NAV</span>
           <Badge className="ms-auto">ADMIN</Badge>
         </div>
         {adminMode === "sandbox" ? (
@@ -247,8 +247,8 @@ function Frame({ children }: { children: ReactNode }) {
   const [quick, setQuick] = useState(false);
   const [jump, setJump] = useState("");
   const jumpRef = useRef<HTMLInputElement>(null);
-  const reports = useTable<{ status: string }>("problem_reports");
-  const openReports = can("report.manage") ? (reports.rows ?? []).filter((r) => r.status === "open").length : 0;
+  const reports = useTable<{ status: string; category: string }>("problem_reports");
+  const openReports = can("report.manage") ? (reports.rows ?? []).filter((r) => r.status === "open" && r.category !== "feedback_poll").length : 0;
   useEffect(() => {
     setOpen(false);
     setQuick(false);
@@ -293,7 +293,7 @@ function Frame({ children }: { children: ReactNode }) {
     <>
       <div className="flex items-center gap-2 px-4 h-16 border-b border-line shrink-0">
         <Logo />
-        <span className="mono font-semibold tracking-wider text-sm">CAMPUS NAV</span>
+        <span className="mono font-semibold tracking-wider text-sm">UNI NAV</span>
         <Badge className="ms-auto">ADMIN</Badge>
       </div>
       <div className="p-3 border-b border-line">

@@ -1,5 +1,5 @@
 /**
- * The one icon set for every CAMPUS NAV surface (student web, admin, mobile):
+ * The one icon set for every UNI NAV surface (student web, admin, mobile):
  * 24×24 line icons drawn with stroke="currentColor", stroke-width 1.75, round
  * caps and joins. Icons in FILLED_ICONS are drawn filled instead. No emoji
  * or text glyphs are used as icons anywhere in the product.

@@ -40,7 +40,7 @@ export default function Dashboard() {
     ["Timetable entries", b.timetable.length, "/timetable"],
   ];
 
-  const openReports = (reports.rows ?? []).filter((r) => r.status === "open").length;
+  const openReports = (reports.rows ?? []).filter((r) => r.status === "open" && r.category !== "feedback_poll").length;
   const cl = relevantClosures({ closures: closures.rows ?? [] }, new Date());
   const attention: [string, number, string, boolean][] = [
     ["Open problem reports", openReports, "/reports", can("report.manage")],
@@ -106,7 +106,7 @@ export default function Dashboard() {
         </Section>
         <Section title="Analytics">
           <p className="text-sm text-muted">
-            CAMPUS NAV does not collect usage analytics or location history from students by default, so no traffic statistics are shown here. The figures above are computed live from your university&apos;s data.
+            UNI NAV does not collect usage analytics or location history from students by default, so no traffic statistics are shown here. The figures above are computed live from your university&apos;s data.
           </p>
         </Section>
       </div>

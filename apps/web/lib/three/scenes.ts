@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { buildingHeightM, lt, type Building, type CampusBundle, type Floor, type LngLat, type Locale, type MapElement, type NavNode, type Route } from "@campusnav/core";
+import { buildCampusBuilding, buildGround, buildTrees, isNight, skins, wallBoxes, type Pt } from "./architecture";
 import { cssColor, type LabelSpec, type SceneContent } from "./viewer";
 
 const CAMPUS_SCALE = 0.1; // campus overview units → scene units
@@ -41,6 +42,10 @@ export interface CampusSceneOptions {
   campusId: string;
   selectedBuildingId: string | null;
   locale: Locale;
+  /** The scene takes its colours from the page, so it is rebuilt when the theme changes. */
+  theme?: string;
+  /** What is going on in each building now: lights the windows of open buildings and adds a line to the label. */
+  live?: Record<string, { open: boolean | null; note?: string }>;
   onAsset?: () => void;
 }
 
@@ -49,169 +54,122 @@ function placed(b: Building): boolean {
   return !!b.geo && b.geo.footprint.length >= 3;
 }
 
+interface Site {
+  buildings: { b: Building; ring: Pt[]; height: number; storeys: number }[];
+  /** Walkways staff traced on the real map. */
+  paths: Pt[][];
+  min: Pt;
+  max: Pt;
+  groundImageUrl?: string | null;
+}
+
 /**
- * Real-shape campus: once buildings are placed on the real map, 3D shows each
- * one with its true outline, position and size (1 scene unit = 1 metre),
- * at the same height as the real map's 3D. Walkways are drawn on the ground.
+ * Where everything stands, in metres (x east, z south). Once any building is
+ * placed on the real map, its true outline, position and size are used;
+ * before that, the staff's overview plan with a fixed height per floor.
  */
-function buildCampusReal(bundle: CampusBundle, o: CampusSceneOptions, buildings: Building[], c: ReturnType<typeof palette>, matFor: (color: string | null | undefined, selected: boolean) => THREE.MeshStandardMaterial) {
-  const all = buildings.flatMap((b) => b.geo!.footprint);
-  const lng0 = all.reduce((s, p) => s + p[0], 0) / all.length;
-  const lat0 = all.reduce((s, p) => s + p[1], 0) / all.length;
-  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
-  const ky = 110540;
-  /** [lng, lat] → metres east / north of the centre. */
-  const en = (p: LngLat): [number, number] => [(p[0] - lng0) * kx, (p[1] - lat0) * ky];
-
-  const pts = all.map(en);
-  const margin = 40;
-  const minX = Math.min(...pts.map((p) => p[0])) - margin;
-  const maxX = Math.max(...pts.map((p) => p[0])) + margin;
-  const minN = Math.min(...pts.map((p) => p[1])) - margin;
-  const maxN = Math.max(...pts.map((p) => p[1])) + margin;
-
-  const root = new THREE.Group();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxN - minN), std(c.ground.clone().offsetHSL(0, 0, 0.03)));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set((minX + maxX) / 2, 0, -(minN + maxN) / 2);
-  root.add(ground);
-
-  // Walkways between buildings (outdoor edges staff traced on the real map)
-  const walkMat = new THREE.LineBasicMaterial({ color: c.accent, transparent: true, opacity: 0.55 });
-  for (const e of bundle.navEdges) {
-    if (e.kind !== "outdoor" || !e.geometry || e.geometry.length < 2) continue;
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(e.geometry.map((p) => { const [x, n] = en(p); return new THREE.Vector3(x, 0.05, -n); })), walkMat);
-    root.add(line);
+function siteOf(bundle: CampusBundle, campusId: string): Site {
+  const campus = bundle.campuses.find((x) => x.id === campusId) ?? bundle.campuses[0]!;
+  const here = bundle.buildings.filter((b) => b.campusId === campus.id);
+  const levels = (b: Building) => bundle.floors.filter((f) => f.buildingId === b.id).map((f) => f.level);
+  const onMap = here.filter(placed);
+  if (onMap.length) {
+    const all = onMap.flatMap((b) => b.geo!.footprint);
+    const lng0 = all.reduce((s, p) => s + p[0], 0) / all.length;
+    const lat0 = all.reduce((s, p) => s + p[1], 0) / all.length;
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const xz = (p: LngLat): Pt => [(p[0] - lng0) * kx, -(p[1] - lat0) * 110540];
+    const pts = all.map(xz);
+    const m = 40;
+    return {
+      buildings: onMap.map((b) => ({ b, ring: b.geo!.footprint.map(xz), height: buildingHeightM(b.geo, levels(b)), storeys: Math.max(1, levels(b).filter((l) => l >= 0).length) })),
+      paths: bundle.navEdges.filter((e) => e.kind === "outdoor" && e.geometry && e.geometry.length >= 2).map((e) => e.geometry!.map(xz)),
+      min: [Math.min(...pts.map((p) => p[0])) - m, Math.min(...pts.map((p) => p[1])) - m],
+      max: [Math.max(...pts.map((p) => p[0])) + m, Math.max(...pts.map((p) => p[1])) + m],
+    };
   }
-
-  const pickables: THREE.Object3D[] = [];
-  const labels: LabelSpec[] = [];
-  const buildingBoxes = new Map<string, THREE.Box3>();
-  for (const b of buildings) {
-    const ring = b.geo!.footprint.map(en);
-    const levels = bundle.floors.filter((f) => f.buildingId === b.id).map((f) => f.level);
-    const h = buildingHeightM(b.geo, levels);
-    const storeys = Math.max(1, levels.filter((l) => l >= 0).length);
-    const selected = b.id === o.selectedBuildingId;
-    const shape = new THREE.Shape(ring.map(([x, n]) => new THREE.Vector2(x, n)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2); // shape (east, north) → ground; extrusion → up; north → -z
-    const mesh = new THREE.Mesh(geo, matFor(b.color, selected));
-    const g = new THREE.Group();
-    g.userData.pick = { kind: "building", id: b.id };
-    g.add(mesh);
-    g.add(edges(geo, selected ? c.accent : c.edge));
-    // storey lines along the real outline
-    const loop = (y: number) => new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(ring.map(([x, n]) => new THREE.Vector3(x, y, -n))), new THREE.LineBasicMaterial({ color: c.edge, transparent: true, opacity: 0.55 }));
-    for (let i = 1; i < storeys; i++) g.add(loop((h / storeys) * i));
-    root.add(g);
-    pickables.push(mesh);
-    const box = new THREE.Box3().setFromObject(g);
-    buildingBoxes.set(b.id, box);
-    const ctr = box.getCenter(new THREE.Vector3());
-    labels.push({ id: `b-${b.id}`, text: b.code, sub: lt(b.name, o.locale), position: new THREE.Vector3(ctr.x, h + 1.5, ctr.z), priority: selected ? 100 : 10, tone: selected ? "accent" : "default" });
-  }
-  const bounds = new THREE.Box3(new THREE.Vector3(minX, 0, -maxN), new THREE.Vector3(maxX, 12, -minN));
-  return { root, pickables, labels, bounds, buildingBoxes };
+  const W = (campus.overviewWidth ?? 1000) * CAMPUS_SCALE;
+  const H = (campus.overviewHeight ?? 700) * CAMPUS_SCALE;
+  return {
+    buildings: here
+      .filter((b) => b.overview)
+      .map((b) => {
+        const r = b.overview!;
+        const [x0, z0] = [r.x * CAMPUS_SCALE - W / 2, r.y * CAMPUS_SCALE - H / 2];
+        const [x1, z1] = [x0 + r.w * CAMPUS_SCALE, z0 + r.h * CAMPUS_SCALE];
+        const storeys = Math.max(1, levels(b).length);
+        return { b, ring: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as Pt[], height: storeys * CAMPUS_FLOOR_H, storeys };
+      }),
+    paths: [],
+    min: [-W / 2, -H / 2],
+    max: [W / 2, H / 2],
+    groundImageUrl: campus.overviewImageUrl,
+  };
 }
 
 export function buildCampus(bundle: CampusBundle, o: CampusSceneOptions): SceneContent & { buildingBoxes: Map<string, THREE.Box3> } {
   const c = palette();
-  const campus = bundle.campuses.find((x) => x.id === o.campusId) ?? bundle.campuses[0]!;
-  const matCacheReal = new Map<string, THREE.MeshStandardMaterial>();
-  const bodyReal = std(c.building);
-  const matForReal = (color: string | null | undefined, selected: boolean) => {
-    if (!color) return selected ? std(c.accent, { emissive: c.accent, emissiveIntensity: 0.25 }) : bodyReal;
-    const key = `${color}:${selected}`;
-    let m = matCacheReal.get(key);
-    if (!m) {
-      const col = c.building.clone().lerp(new THREE.Color(color), selected ? 0.85 : 0.38);
-      m = std(col, selected ? { emissive: new THREE.Color(color), emissiveIntensity: 0.18 } : {});
-      matCacheReal.set(key, m);
-    }
-    return m;
-  };
-  // Real shapes as soon as any building on this campus is placed on the real map.
-  const onMap = bundle.buildings.filter((b) => b.campusId === campus.id && placed(b));
-  if (onMap.length) return buildCampusReal(bundle, o, onMap, c, matForReal);
-  const W = (campus.overviewWidth ?? 1000) * CAMPUS_SCALE;
-  const H = (campus.overviewHeight ?? 700) * CAMPUS_SCALE;
+  const night = isNight();
+  const site = siteOf(bundle, o.campusId);
   const root = new THREE.Group();
-  root.position.set(-W / 2, 0, -H / 2);
-
-  const groundMat = std(c.ground.clone().offsetHSL(0, 0, 0.03));
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H), groundMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(W / 2, 0, H / 2);
-  root.add(ground);
-  if (campus.overviewImageUrl) {
-    new THREE.TextureLoader().load(campus.overviewImageUrl, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      groundMat.map = tex;
-      groundMat.color.set(0xffffff);
-      groundMat.needsUpdate = true;
-      o.onAsset?.();
-    });
-  }
-  const border = edges(new THREE.BoxGeometry(W, 0.01, H), c.edge, 0.8);
-  border.position.set(W / 2, 0, H / 2);
-  root.add(border);
-
   const pickables: THREE.Object3D[] = [];
   const labels: LabelSpec[] = [];
   const buildingBoxes = new Map<string, THREE.Box3>();
-  const buildings = bundle.buildings.filter((b) => b.campusId === campus.id && b.overview);
-  const bodyMat = std(c.building);
-  const matCache = new Map<string, THREE.MeshStandardMaterial>();
-  /** Building colour, softened toward the neutral body so labels stay readable; stronger when selected. */
-  const matFor = (color: string | null | undefined, selected: boolean) => {
-    if (!color) return selected ? std(c.accent, { emissive: c.accent, emissiveIntensity: 0.25 }) : bodyMat;
-    const key = `${color}:${selected}`;
-    let m = matCache.get(key);
-    if (!m) {
-      const col = c.building.clone().lerp(new THREE.Color(color), selected ? 0.85 : 0.38);
-      m = std(col, selected ? { emissive: new THREE.Color(color), emissiveIntensity: 0.18 } : {});
-      matCache.set(key, m);
+  const skin = skins(night);
+
+  const ground = buildGround(site.min, site.max, night);
+  root.add(ground.group);
+  if (site.groundImageUrl) {
+    new THREE.TextureLoader().load(site.groundImageUrl, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      ground.setImage(tex);
+      o.onAsset?.();
+    });
+  }
+
+  // Walkways, drawn as paved strips along the exact traced lines.
+  const paving = std(new THREE.Color(night ? "#4a5160" : "#e9e4d8"));
+  for (const path of site.paths)
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1]!, path[i]!];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(len + 2, 2.4), paving);
+      strip.receiveShadow = true;
+      strip.rotation.set(-Math.PI / 2, 0, -Math.atan2(b[1] - a[1], b[0] - a[0]));
+      strip.position.set((a[0] + b[0]) / 2, 0.04, (a[1] + b[1]) / 2);
+      root.add(strip);
     }
-    return m;
-  };
-  for (const b of buildings) {
-    const r = b.overview!;
-    const floors = bundle.floors.filter((f) => f.buildingId === b.id).length;
-    const storeys = Math.max(1, floors);
-    const h = storeys * CAMPUS_FLOOR_H;
-    const w = r.w * CAMPUS_SCALE;
-    const d = r.h * CAMPUS_SCALE;
+
+  for (const { b, ring, height, storeys } of site.buildings) {
     const selected = b.id === o.selectedBuildingId;
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const mesh = new THREE.Mesh(geo, matFor(b.color, selected));
-    const g = new THREE.Group();
-    g.position.set(r.x * CAMPUS_SCALE + w / 2, h / 2, r.y * CAMPUS_SCALE + d / 2);
-    g.userData.pick = { kind: "building", id: b.id };
-    g.add(mesh);
-    g.add(edges(geo, selected ? c.accent : c.edge));
-    // storey lines — architectural read of the building height
-    for (let i = 1; i < storeys; i++) {
-      const line = edges(new THREE.BoxGeometry(w, 0.001, d), c.edge, 0.55);
-      line.position.y = -h / 2 + i * CAMPUS_FLOOR_H;
-      g.add(line);
-    }
-    root.add(g);
-    pickables.push(mesh);
-    const box = new THREE.Box3().setFromObject(g);
-    box.translate(root.position);
+    const live = o.live?.[b.id];
+    const built = buildCampusBuilding({ ring, height, storeys, color: b.color ?? null, selected, accent: c.accent, skin: live?.open === false ? skin.closed : live?.open ? skin.open : skin.plain, night });
+    built.group.userData.pick = { kind: "building", id: b.id };
+    root.add(built.group);
+    pickables.push(...built.pickables);
+    const box = new THREE.Box3().setFromObject(built.group);
     buildingBoxes.set(b.id, box);
+    const ctr = box.getCenter(new THREE.Vector3());
     labels.push({
       id: `b-${b.id}`,
       text: b.code,
       sub: lt(b.name, o.locale),
-      position: new THREE.Vector3(r.x * CAMPUS_SCALE + w / 2 - W / 2, h + 1.2, r.y * CAMPUS_SCALE + d / 2 - H / 2),
+      note: live?.note,
+      dot: live?.open == null ? undefined : live.open ? "open" : "closed",
+      position: new THREE.Vector3(ctr.x, box.max.y + 1.2, ctr.z),
       priority: selected ? 100 : 10,
       tone: selected ? "accent" : "default",
     });
   }
-  const bounds = new THREE.Box3(new THREE.Vector3(-W / 2, 0, -H / 2), new THREE.Vector3(W / 2, 8, H / 2));
-  return { root, pickables, labels, bounds, buildingBoxes };
+
+  const trees = buildTrees({ min: site.min, max: site.max, avoid: site.buildings.map((x) => x.ring), paths: site.paths, night, onPicture: !!site.groundImageUrl });
+  if (trees) root.add(trees);
+
+  const bounds = new THREE.Box3(new THREE.Vector3(site.min[0], 0, site.min[1]), new THREE.Vector3(site.max[0], 10, site.max[1]));
+  // Frame the buildings, not the empty edge of the ground.
+  const view = new THREE.Box3();
+  for (const x of buildingBoxes.values()) view.union(x);
+  return { root, pickables, labels, bounds: view.isEmpty() ? bounds : view.expandByVector(new THREE.Vector3(6, 0, 6)), buildingBoxes, spin: !o.selectedBuildingId, dispose: skin.dispose };
 }
 
 // ─── Building ─────────────────────────────────────────────────────────────
@@ -228,10 +186,12 @@ export interface BuildingSceneOptions {
   startNodeId: string | null;
   destinationNodeId: string | null;
   locale: Locale;
+  theme?: string;
   floorLabel: (f: Floor) => string;
 }
 
 const ROOM_H = 1.4; // cutaway wall height: rooms read as open boxes from above
+const FLOOR_T = 0.1; // thickness of the coloured room floor
 const TALL_H = 2.8;
 
 function shapeOf(el: MapElement, mpu: number, ox: number, oz: number): THREE.Shape {
@@ -248,6 +208,23 @@ function shapeOf(el: MapElement, mpu: number, ox: number, oz: number): THREE.Sha
   return new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x * mpu - ox, -(y * mpu - oz))));
 }
 
+/** A flight of steps filling the staircase's outline, rising along its longer side. */
+function steps(outline: THREE.BufferGeometry, mat: THREE.Material): THREE.Group {
+  outline.computeBoundingBox();
+  const { min, max } = outline.boundingBox!;
+  const [w, d] = [max.x - min.x, max.z - min.z];
+  const n = 8;
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const h = ((i + 1) / n) * TALL_H * 0.8;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w >= d ? w / n : w * 0.92, h, w >= d ? d * 0.92 : d / n), mat);
+    m.position.set(w >= d ? min.x + (w / n) * (i + 0.5) : (min.x + max.x) / 2, h / 2, w >= d ? (min.z + max.z) / 2 : min.z + (d / n) * (i + 0.5));
+    m.castShadow = m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
 export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): SceneContent & { floorBoxes: Map<string, THREE.Box3>; floorsWithPlan: Set<string>; routePath: THREE.Vector3[] } {
   const c = palette();
   const floors = bundle.floors.filter((f) => f.buildingId === o.buildingId).sort((a, b) => a.level - b.level);
@@ -262,6 +239,7 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
   const ref = floors[0];
   const ox = ref ? (ref.width * ref.metersPerUnit) / 2 : 0;
   const oz = ref ? (ref.height * ref.metersPerUnit) / 2 : 0;
+  const nodeById = new Map(bundle.navNodes.map((n) => [n.id, n]));
   const elevation = new Map(floors.map((f, i) => [f.id, i * gap]));
 
   const mats = {
@@ -270,7 +248,7 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
     roomSel: std(c.accent, { emissive: c.accent, emissiveIntensity: 0.3 }),
     roomFree: std(cssColor("--cn-map-free-stroke", "#3fb872").lerp(c.room, 0.45)),
     roomBusy: std(c.room.clone().offsetHSL(0, 0, -0.02)),
-    roomMine: std(c.accent.clone().lerp(c.room, 0.25)),
+    roomMine: std(cssColor("--cn-map-mine", "#6b9bf2").lerp(c.room, 0.25)),
     corridor: std(c.corridor.clone().offsetHSL(0, 0, 0.05)),
     stairs: std(c.warn.clone().lerp(c.stairs, 0.55)),
     elevator: std(c.info.clone().lerp(c.elevator, 0.5)),
@@ -278,6 +256,8 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
     entrance: std(c.accent.clone().lerp(c.room, 0.6)),
     exit: std(c.danger.clone().lerp(c.room, 0.55)),
     wall: std(c.edge),
+    partition: std(isNight() ? new THREE.Color("#59616f") : new THREE.Color("#fbfbfa")),
+    glass: std(c.info.clone().lerp(new THREE.Color("#ffffff"), 0.4), { transparent: true, opacity: 0.45, depthWrite: false }),
   };
   const faded = new Map<THREE.Material, THREE.Material>();
   const fade = (m: THREE.Material) => {
@@ -304,6 +284,7 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
     const slabGeo = new THREE.BoxGeometry(fw, 0.18, fd);
     const slab = new THREE.Mesh(slabGeo, focused ? mats.slab : fade(mats.slab));
     slab.position.set(fw / 2 - ox, -0.09, fd / 2 - oz);
+    slab.receiveShadow = focused;
     slab.userData.pick = { kind: "floor", id: f.id };
     g.add(slab);
     const slabEdges = edges(slabGeo, c.edge, focused ? 1 : 0.25);
@@ -313,11 +294,14 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
 
     const els = bundle.mapElements.filter((e) => e.floorId === f.id);
     if (els.length) floorsWithPlan.add(f.id);
+    const walls: THREE.Matrix4[] = [];
     for (const el of els) {
       if (el.kind === "outdoor" || el.kind === "building") continue;
       const kind = el.kind;
       const room = el.roomId ? bundle.rooms.find((r) => r.id === el.roomId) : undefined;
-      const height = kind === "corridor" ? 0.05 : kind === "stairs" || kind === "elevator" || kind === "wall" ? TALL_H : kind === "entrance" || kind === "emergency_exit" ? 0.3 : ROOM_H;
+      const height = kind === "corridor" ? 0.05 : kind === "elevator" || kind === "wall" ? TALL_H : kind === "entrance" || kind === "emergency_exit" ? 0.3 : ROOM_H;
+      /** Rooms are open boxes: a coloured floor with walls around it. */
+      const open = kind === "room" || kind === "toilet";
       let mat: THREE.Material =
         kind === "corridor" ? mats.corridor : kind === "stairs" ? mats.stairs : kind === "elevator" ? mats.elevator : kind === "toilet" ? mats.toilet : kind === "entrance" ? mats.entrance : kind === "emergency_exit" ? mats.exit : kind === "wall" ? mats.wall : mats.room;
       const selected = !!room && room.id === o.selectedRoomId;
@@ -325,18 +309,34 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
       if (tone && kind === "room") mat = tone === "free" ? mats.roomFree : tone === "mine" ? mats.roomMine : mats.roomBusy;
       if (selected) mat = mats.roomSel;
       if (!focused) mat = fade(mat);
-      const geo = new THREE.ExtrudeGeometry(shapeOf(el, mpu, ox, oz), { depth: height, bevelEnabled: false });
+      if (kind === "elevator" && focused) mat = mats.glass;
+      const geo = new THREE.ExtrudeGeometry(shapeOf(el, mpu, ox, oz), { depth: open || kind === "stairs" ? FLOOR_T : height, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = focused;
+      mesh.castShadow = focused && !open && kind !== "corridor" && kind !== "elevator";
       if (room) mesh.userData.pick = { kind: "room", id: room.id };
       g.add(mesh);
-      if (focused && kind !== "corridor") g.add(edges(geo, selected ? c.accent : c.edge, 0.9));
+      if (focused && open) {
+        const ring = shapeOf(el, mpu, ox, oz).getPoints().map((p): Pt => [p.x, -p.y]);
+        // The doorway goes where the router's own entrance node is, so the gap matches the directions.
+        const door = room?.entranceNodeId ? nodeById.get(room.entranceNodeId) : undefined;
+        walls.push(...wallBoxes(ring, ROOM_H, door && door.floorId === f.id ? [door.x * mpu - ox, door.y * mpu - oz] : null));
+        if (selected) g.add(edges(new THREE.ExtrudeGeometry(shapeOf(el, mpu, ox, oz), { depth: ROOM_H + 0.05, bevelEnabled: false }).rotateX(-Math.PI / 2), c.accent));
+      } else if (focused && kind === "stairs") g.add(steps(geo, mats.stairs));
+      else if (focused && kind !== "corridor") g.add(edges(geo, selected ? c.accent : c.edge, 0.9));
       if (room) pickables.push(mesh);
       if (room && focused && (o.floorId || selected)) {
         const bb = new THREE.Box3().setFromBufferAttribute(geo.getAttribute("position") as THREE.BufferAttribute);
         const ctr = bb.getCenter(new THREE.Vector3());
         labels.push({ id: `r-${room.id}`, text: room.code, sub: selected ? lt(room.name, o.locale) : undefined, position: new THREE.Vector3(ctr.x, y0 + height + 0.4, ctr.z), priority: selected ? 100 : 5, tone: selected ? "accent" : "default" });
       }
+    }
+    if (walls.length) {
+      const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mats.partition, walls.length);
+      walls.forEach((m, i) => inst.setMatrixAt(i, m));
+      inst.castShadow = inst.receiveShadow = true;
+      g.add(inst);
     }
     root.add(g);
     const fb = new THREE.Box3(new THREE.Vector3(-ox, y0, -oz), new THREE.Vector3(fw - ox, y0 + TALL_H, fd - oz));
@@ -352,7 +352,7 @@ export function buildBuilding(bundle: CampusBundle, o: BuildingSceneOptions): Sc
       return new THREE.Vector3(n.x * f.metersPerUnit - ox, nodeY(n), n.y * f.metersPerUnit - oz);
     };
     const inBuilding = (n: NavNode) => elevation.has(n.floorId) && (!o.hideOtherFloors || !o.floorId || n.floorId === o.floorId);
-    const routeMat = new THREE.MeshBasicMaterial({ color: c.accent });
+    const routeMat = new THREE.MeshBasicMaterial({ color: cssColor("--cn-map-route", "#6b9bf2") });
     let run: THREE.Vector3[] = [];
     const flush = () => {
       if (run.length >= 2) {

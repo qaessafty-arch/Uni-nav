@@ -4,15 +4,20 @@
  * rendering (frames are drawn only when something changes — good for battery).
  *
  * The viewer knows nothing about campuses or routing: scene builders
- * (./campus.ts, ./building.ts) turn CampusBundle data into a SceneContent.
+ * (./scenes.ts, ./architecture.ts) turn CampusBundle data into a SceneContent.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { isNight } from "./architecture";
 
 export interface LabelSpec {
   id: string;
   text: string;
   sub?: string;
+  /** A short live line under the name ("5 free rooms"). */
+  note?: string;
+  /** Open/closed dot before the text. */
+  dot?: "open" | "closed";
   position: THREE.Vector3;
   /** Higher wins when labels collide. */
   priority: number;
@@ -32,6 +37,8 @@ export interface SceneContent {
   bounds: THREE.Box3;
   /** Route points in walking order (building scenes with a route). */
   routePath?: THREE.Vector3[];
+  /** Turn slowly around this scene until the person touches it (ignored with reduced motion). */
+  spin?: boolean;
   /** Called when the viewer is done with this content. */
   dispose?: () => void;
 }
@@ -47,6 +54,8 @@ export function cssColor(name: string, fallback: string): THREE.Color {
   }
 }
 
+const SPIN_MS = 16_000;
+
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -55,6 +64,11 @@ export class Viewer {
   private content: SceneContent | null = null;
   private labelLayer: HTMLDivElement;
   private labelEls = new Map<string, HTMLDivElement>();
+  private hemi = new THREE.HemisphereLight();
+  private sun = new THREE.DirectionalLight();
+  /** Slow turntable on first view; ends by itself so an idle phone stops drawing. */
+  private spinUntil = 0;
+  private spinLast = 0;
   private raf = 0;
   private anim: { from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3]; t0: number; ms: number } | null = null;
   private resizeObs: ResizeObserver;
@@ -90,10 +104,14 @@ export class Viewer {
     this.controls.screenSpacePanning = false;
     this.controls.addEventListener("change", () => this.requestRender());
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-    sun.position.set(-60, 120, 40); // no real-time shadows: cheaper and cleaner
-    this.scene.add(sun);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    // One soft shadow map, redrawn only when the scene changes: no cost while orbiting.
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 4;
+    this.sun.shadow.normalBias = 0.06;
 
     this.labelLayer = document.createElement("div");
     this.labelLayer.className = "cn3d-labels";
@@ -102,8 +120,10 @@ export class Viewer {
     const el = this.renderer.domElement;
     el.addEventListener("pointerdown", (e) => {
       this.down = { x: e.clientX, y: e.clientY };
+      this.spinUntil = 0;
       if (this.walk) this.stopPath(); // the user takes the camera back
     });
+    el.addEventListener("wheel", () => (this.spinUntil = 0), { passive: true });
     el.addEventListener("pointerup", (e) => {
       if (!this.down || Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 6) return;
       this.down = null;
@@ -168,13 +188,46 @@ export class Viewer {
     this.content = content;
     this.scene.add(content.root);
     this.syncLabels();
-    if (frame === "fit") this.focus(content.bounds, { instant: true });
+    this.light(content.root);
+    if (frame === "fit") {
+      this.focus(content.bounds, { instant: true });
+      if (content.spin && !this.opts.reducedMotion) {
+        // Arrive from further out, then turn slowly for a few seconds.
+        const [pos, target] = [this.camera.position.clone(), this.controls.target.clone()];
+        this.camera.position.sub(target).multiplyScalar(1.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.5).add(target);
+        this.anim = { from: [this.camera.position.clone(), target.clone()], to: [pos, target], t0: performance.now(), ms: 1300 };
+        this.spinUntil = performance.now() + SPIN_MS;
+        this.spinLast = 0;
+      }
+    }
+    if (!content.spin) this.spinUntil = 0;
     this.requestRender();
+  }
+
+  /** Day or night light to match the theme, with the shadow camera fitted to the scene. */
+  private light(root: THREE.Object3D) {
+    const night = isNight();
+    this.hemi.color.set(night ? 0x9fb4e8 : 0xffffff);
+    this.hemi.groundColor.set(night ? 0x1a1d26 : 0xb9b2a3);
+    this.hemi.intensity = night ? 1.35 : 1.7;
+    this.sun.color.set(night ? 0xbfd0ff : 0xfff1dc);
+    this.sun.intensity = night ? 1.3 : 2.4;
+    const s = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere());
+    this.sun.target.position.copy(s.center);
+    this.sun.position.copy(s.center).add(new THREE.Vector3(-0.62, 0.95, 0.5).normalize().multiplyScalar(s.radius * 2));
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -s.radius;
+    cam.right = cam.top = s.radius;
+    cam.near = s.radius * 0.5;
+    cam.far = s.radius * 3.5;
+    cam.updateProjectionMatrix();
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   /** Move the camera to frame a box (animated unless reduced motion). */
   focus(box: THREE.Box3, o: { instant?: boolean; tilt?: number } = {}) {
     if (box.isEmpty()) return;
+    if (!o.instant) this.spinUntil = 0;
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const radius = Math.max(size.x, size.z, size.y * 1.5, 6) * 0.75;
@@ -190,7 +243,7 @@ export class Viewer {
       this.requestRender();
       return;
     }
-    this.anim = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [pos, center], t0: performance.now(), ms: 450 };
+    this.anim = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [pos, center], t0: performance.now(), ms: 800 };
     this.requestRender();
   }
 
@@ -206,7 +259,7 @@ export class Viewer {
     for (let i = 1; i < points.length; i++) cum.push(cum[i - 1]! + points[i]!.distanceTo(points[i - 1]!));
     const total = cum.at(-1)!;
     if (!total) return onEnd();
-    const color = cssColor("--cn-accent", "#1D4ED8");
+    const color = cssColor("--cn-map-route", "#1D4ED8");
     const dot = new THREE.Mesh(new THREE.SphereGeometry(1.1, 24, 16), new THREE.MeshBasicMaterial({ color }));
     const halo = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.5, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     halo.rotation.x = -Math.PI / 2;
@@ -264,6 +317,7 @@ export class Viewer {
   }
 
   zoom(factor: number) {
+    this.spinUntil = 0;
     const dir = this.camera.position.clone().sub(this.controls.target);
     const len = THREE.MathUtils.clamp(dir.length() * factor, this.controls.minDistance, this.controls.maxDistance);
     this.camera.position.copy(this.controls.target.clone().add(dir.setLength(len)));
@@ -272,6 +326,7 @@ export class Viewer {
   }
 
   rotate(radians: number) {
+    this.spinUntil = 0;
     const off = this.camera.position.clone().sub(this.controls.target);
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), radians);
     this.camera.position.copy(this.controls.target.clone().add(off));
@@ -296,6 +351,17 @@ export class Viewer {
       this.controls.target.lerpVectors(this.anim.from[1], this.anim.to[1], e);
       if (k >= 1) this.anim = null;
       else more = true;
+    } else if (this.spinUntil) {
+      const now = performance.now();
+      const left = this.spinUntil - now;
+      if (left <= 0) this.spinUntil = 0;
+      else {
+        const dt = this.spinLast ? Math.min(60, now - this.spinLast) : 16;
+        this.spinLast = now;
+        const speed = 0.00009 * Math.min(1, left / 2500); // eases to a stop
+        this.camera.position.sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * speed).add(this.controls.target);
+        more = true;
+      }
     }
     if (this.walk && this.stepWalk(performance.now())) more = true;
     if (this.controls.update()) more = true; // damping still moving
@@ -319,11 +385,17 @@ export class Viewer {
       el.textContent = "";
       const strong = document.createElement("span");
       strong.textContent = s.text;
+      if (s.dot) strong.className = `cn3d-dot cn3d-dot-${s.dot}`;
       el.appendChild(strong);
       if (s.sub) {
         const sub = document.createElement("small");
         sub.textContent = s.sub;
         el.appendChild(sub);
+      }
+      if (s.note) {
+        const note = document.createElement("em");
+        note.textContent = s.note;
+        el.appendChild(note);
       }
     }
   }
