@@ -19,29 +19,29 @@ test("admin creates a building, a floor and a room (with validation feedback)", 
   await openSandbox(page);
   await page.goto(`${ADMIN}/buildings`);
   await page.getByRole("button", { name: "+ New building" }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Required").first()).toBeVisible();
   await page.locator("#f-campusId").selectOption({ index: 1 });
   await page.locator("#f-code").fill("DEMO-ART");
   await page.locator("#f-name").fill("Demo Arts Building");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("cell", { name: "DEMO-ART" })).toBeVisible();
 
   await page.goto(`${ADMIN}/floors`);
   await page.getByRole("button", { name: "+ New floor" }).click();
-  await page.locator("#f-buildingId").selectOption({ label: "DEMO-ART — Demo Arts Building" });
+  await page.locator("#f-buildingId").selectOption({ label: "Demo Arts Building (DEMO-ART)" });
   await page.locator("#f-name").fill("Demo Library Ground");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("cell", { name: "Demo Library Ground" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Demo Library Ground", exact: true })).toBeVisible();
 
   await page.goto(`${ADMIN}/rooms`);
   await page.getByRole("button", { name: "+ New room" }).click();
-  await page.locator("#f-buildingId").selectOption({ label: "DEMO-ART — Demo Arts Building" });
+  await page.locator("#f-buildingId").selectOption({ label: "Demo Arts Building (DEMO-ART)" });
   await page.locator("#f-floorId").selectOption({ index: 1 });
   await page.locator("#f-code").fill("L001");
   await page.locator("#f-name").fill("Demo Reading Room");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("cell", { name: "Demo Reading Room" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Demo Reading Room", exact: true })).toBeVisible();
   await expect(page.getByText("no entrance").first()).toBeVisible();
 
   await page.goto(`${ADMIN}/audit`);
@@ -120,10 +120,10 @@ test("admin publishes a schedule change", async ({ page }) => {
   await page.getByRole("button", { name: "+ New schedule change" }).click();
   await page.locator("#f-entryId").selectOption({ index: 1 });
   await page.locator("#f-type").selectOption("room_change");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Choose the new room.")).toBeVisible();
   await page.locator("#f-newRoomId").selectOption({ index: 3 });
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Schedule change saved")).toBeVisible();
 });
 
@@ -270,6 +270,6 @@ test("admin traces a building outline on the real map", async ({ page }) => {
   for (const [fx, fy] of [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]] as const) await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
   await expect(page.getByText(/click the corners \(4 points\)/)).toBeVisible();
   await page.getByRole("button", { name: "Finish & save" }).click();
-  await expect(page.getByText("Outline saved for DEMO-ENG")).toBeVisible();
+  await expect(page.getByText("Outline saved for Demo Engineering Building")).toBeVisible();
   await expect(page.getByText("1 of 4 on the real map")).toBeVisible();
 });

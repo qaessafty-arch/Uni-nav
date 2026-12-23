@@ -31,7 +31,7 @@ function entrances(b: CampusBundle) {
     .filter((n) => n.kind === "building_entrance")
     .map((n) => {
       const bld = b.buildings.find((x) => x.id === floorOf.get(n.floorId)?.buildingId);
-      return { node: n, building: bld ?? null, name: `${bld?.code ?? "?"} · ${lt(n.label, "en") || "entrance"}` };
+      return { node: n, building: bld ?? null, name: `${lt(bld?.name, "en") || "?"} · ${lt(n.label, "en") || "entrance"}` };
     })
     .sort((a, z) => a.name.localeCompare(z.name));
 }

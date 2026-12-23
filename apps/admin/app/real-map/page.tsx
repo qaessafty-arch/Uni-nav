@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
-import { buildingSchema, campusSchema, lt, type Building, type Campus, type LngLat, sameOutline } from "@campusnav/core";
+import { buildingSchema, campusSchema, lt, normalizeSearch, type Building, type Campus, type LngLat, sameOutline } from "@campusnav/core";
 import { errorMessage, getAdminSource, useAdmin, useTable } from "@/lib/admin";
 import { Badge, Button, EmptyState, Notice, PageTitle, Spinner, cx } from "@/components/ui";
 import type { RealMapEditorHandle } from "@/components/RealMapEditor";
@@ -14,6 +14,7 @@ export default function RealMapPage() {
   const { rows: buildings } = useTable<Building>("buildings");
   const [campusId, setCampusId] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   const [drawing, setDrawing] = useState(false);
   const [picking, setPicking] = useState(false);
   /** Outline picked from the base map, shown as a preview until confirmed. */
@@ -66,7 +67,7 @@ export default function RealMapPage() {
     if (!parsed.success) return toast(parsed.error.issues.map((i) => i.message).join("; "), "error");
     try {
       await getAdminSource().upsert("buildings", parsed.data as Building);
-      toast(footprint ? `Outline saved for ${b.code}` : `Outline removed from ${b.code}`);
+      toast(footprint ? `Outline saved for ${lt(b.name, "en")}` : `Outline removed from ${lt(b.name, "en")}`);
       setDrawing(false);
       setPicking(false);
       setDraft([]);
@@ -99,7 +100,7 @@ export default function RealMapPage() {
             ) : null}
             {drawing ? (
               <>
-                <Badge tone="warn">Drawing {sel?.code}: click the corners ({draft.length} points)</Badge>
+                <Badge tone="warn">Drawing {lt(sel?.name, "en")}: click the corners ({draft.length} points)</Badge>
                 <Button className="!min-h-9" disabled={!draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo point</Button>
                 <Button variant="primary" className="!min-h-9" disabled={draft.length < 3 || !sel} onClick={() => sel && void saveOutline(sel, draft)}>Finish &amp; save</Button>
                 <Button className="!min-h-9" onClick={() => { setDrawing(false); setDraft([]); }}>Cancel</Button>
@@ -107,16 +108,16 @@ export default function RealMapPage() {
             ) : null}
             {picking && !picked ? (
               <>
-                <Badge tone="warn">Point at the real building for {sel?.code} — it lights up blue — then click</Badge>
+                <Badge tone="warn">Point at the real building for {lt(sel?.name, "en")} — it lights up blue — then click</Badge>
                 <Button className="!min-h-9" onClick={() => setPicking(false)}>Cancel</Button>
               </>
             ) : null}
             {picked && sel ? (
               <>
-                <Badge tone="accent">Preview for {sel.code}: {picked.length} corners</Badge>
+                <Badge tone="accent">Preview for {lt(sel.name, "en")}: {picked.length} corners</Badge>
                 {(() => {
                   const dup = list.find((b) => b.id !== sel.id && sameOutline(b.geo?.footprint, picked));
-                  return dup ? <Badge tone="danger">Already used by {dup.code}</Badge> : null;
+                  return dup ? <Badge tone="danger">Already used by {lt(dup.name, "en")}</Badge> : null;
                 })()}
                 <Button variant="primary" className="!min-h-9" data-testid="pick-confirm" onClick={() => { void saveOutline(sel, picked); setPicked(null); }}>Use this outline</Button>
                 <Button className="!min-h-9" onClick={() => setPicked(null)}>Pick again</Button>
@@ -182,12 +183,14 @@ export default function RealMapPage() {
           <section className="cn-panel p-4" aria-labelledby="bld-h">
             <h2 id="bld-h" className="font-semibold mb-2">Buildings</h2>
             <p className="text-xs text-muted mb-2">{list.filter((b) => b.geo).length} of {list.length} on the real map</p>
-            <ul className="divide-y divide-[var(--cn-border)]" aria-label="Buildings on the real map">
-              {list.map((b) => (
+            {list.length > 8 ? (
+              <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a building" aria-label="Find a building" className="cn-input w-full !min-h-9 text-sm mb-2" />
+            ) : null}
+            <ul className="divide-y divide-[var(--cn-border)] max-h-[26rem] overflow-y-auto" aria-label="Buildings on the real map">
+              {list.filter((b) => !find.trim() || normalizeSearch(`${b.code} ${b.name.en} ${b.name.ckb ?? ""} ${b.name.ar ?? ""}`).includes(normalizeSearch(find))).map((b) => (
                 <li key={b.id}>
                   <button type="button" className={cx("w-full text-start py-2.5 flex items-center gap-2", selected === b.id && "text-accent font-semibold")} onClick={() => { setSelected(b.id); setPicked(null); setHeight(""); }}>
-                    <span className="mono text-sm w-20 truncate">{b.code}</span>
-                    <span className="text-sm flex-1 truncate">{lt(b.name, "en")}</span>
+                    <span className="text-sm flex-1 min-w-0">{lt(b.name, "en")} <span className="mono text-xs text-muted">{b.code}</span></span>
                     {b.geo ? <Badge tone="accent">placed</Badge> : <Badge>not placed</Badge>}
                   </button>
                 </li>

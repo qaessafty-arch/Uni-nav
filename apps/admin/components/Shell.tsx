@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { visualStyleLabels, visualStyles, type VisualStyle } from "@campusnav/tokens";
 import { lt, type Permission } from "@campusnav/core";
+import { useRecordSearch } from "@/lib/record-search";
 import { AdminProvider, adminMode, getAdminSource, useAdmin, useTable } from "@/lib/admin";
 import { Badge, Button, Notice, Spinner, cx } from "./ui";
 import { Logo } from "./Logo";
@@ -121,9 +122,10 @@ const NAV: { group: string; items: NavItem[] }[] = [
 
 const QUICK: { href: string; label: string; perm: Permission }[] = [
   { href: "/rooms", label: "Add a room", perm: "room.manage" },
+  { href: "/buildings?names=1", label: "Translate building names", perm: "building.manage" },
   { href: "/closures", label: "Close a path or room", perm: "map.edit" },
   { href: "/map-editor", label: "Edit a floor map", perm: "map.edit" },
-  { href: "/campus-map", label: "Place buildings on the campus map", perm: "building.manage" },
+  { href: "/real-map", label: "Place buildings on the real map", perm: "building.manage" },
   { href: "/checkpoints", label: "Create a QR checkpoint", perm: "checkpoint.manage" },
   { href: "/health", label: "Check campus data health", perm: "map.edit" },
   { href: "/appearance", label: "Change logo, colours and home screen", perm: "university.settings" },
@@ -247,6 +249,9 @@ function Frame({ children }: { children: ReactNode }) {
   const [quick, setQuick] = useState(false);
   const [jump, setJump] = useState("");
   const jumpRef = useRef<HTMLInputElement>(null);
+  const [active, setActive] = useState(0);
+  const [wantRecords, setWantRecords] = useState(false);
+  const findRecords = useRecordSearch(wantRecords);
   const reports = useTable<{ status: string; category: string }>("problem_reports");
   const openReports = can("report.manage") ? (reports.rows ?? []).filter((r) => r.status === "open" && r.category !== "feedback_poll").length : 0;
   useEffect(() => {
@@ -335,7 +340,13 @@ function Frame({ children }: { children: ReactNode }) {
       </div>
     </>
   );
-  const jumpHits = jump.trim() ? visible.flatMap((g) => g.items).filter((i) => i.label.toLowerCase().includes(jump.trim().toLowerCase())).slice(0, 8) : [];
+  const jumpHits = jump.trim() ? visible.flatMap((g) => g.items).filter((i) => i.label.toLowerCase().includes(jump.trim().toLowerCase())).slice(0, 5).map((i) => ({ key: i.href, href: i.href, icon: i.icon, label: i.label, sub: "Page" })) : [];
+  const RECORD_ICONS: Record<string, string> = { buildings: IC.building, rooms: IC.door, lecturers: IC.person, courses: IC.book, departments: IC.dept };
+  const hits = [...jumpHits, ...findRecords(jump).map((x) => ({ key: x.id, href: x.href, icon: RECORD_ICONS[x.table] ?? IC.list, label: x.label, sub: x.sub }))];
+  const go = (href: string) => {
+    router.push(href);
+    setJump("");
+  };
   return (
     <div className="cn-app">
       <aside className="cn-rail no-print hidden lg:flex">{sidebar}</aside>
@@ -365,32 +376,44 @@ function Frame({ children }: { children: ReactNode }) {
               </ol>
             </nav>
             <div className="relative ms-auto w-full max-w-xs">
-              <label htmlFor="jump" className="sr-only">Jump to page</label>
+              <label htmlFor="jump" className="sr-only">Find a page or record</label>
               <div className="cn-searchtrigger !min-h-10">
                 <Ico d={IC.search} />
                 <input
                   id="jump"
                   ref={jumpRef}
                   value={jump}
-                  onChange={(e) => setJump(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && jumpHits[0]) {
-                      router.push(jumpHits[0].href);
-                      setJump("");
-                    } else if (e.key === "Escape") setJump("");
+                  onFocus={() => setWantRecords(true)}
+                  onChange={(e) => {
+                    setJump(e.target.value);
+                    setActive(0);
                   }}
-                  placeholder="Jump to…"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && hits[active]) go(hits[active].href);
+                    else if (e.key === "Escape") setJump("");
+                    else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && hits.length) {
+                      e.preventDefault();
+                      setActive((i) => (i + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length);
+                    }
+                  }}
+                  role="combobox"
+                  aria-expanded={hits.length > 0}
+                  aria-controls="jump-list"
+                  aria-activedescendant={hits[active] ? `jump-${active}` : undefined}
+                  placeholder="Find anything…"
                   className="bg-transparent outline-none flex-1 min-w-0 text-sm"
                   autoComplete="off"
                 />
                 <span className="cn-kbd hidden md:inline">Ctrl K</span>
               </div>
-              {jumpHits.length ? (
-                <ul className="absolute z-40 mt-1 w-full cn-panel overflow-hidden py-1" role="listbox" aria-label="Pages">
-                  {jumpHits.map((h) => (
-                    <li key={h.href} role="option" aria-selected={false}>
-                      <Link href={h.href} onClick={() => setJump("")} className="cn-option !min-h-10 text-sm hover:bg-[var(--cn-surface-raised)]">
-                        <Ico d={h.icon} className="text-muted" /> {h.label}
+              {hits.length ? (
+                <ul id="jump-list" className="absolute end-0 z-40 mt-1 w-full min-w-64 max-h-[70vh] overflow-y-auto cn-panel py-1" role="listbox" aria-label="Results">
+                  {hits.map((h, i) => (
+                    <li key={h.key} id={`jump-${i}`} role="option" aria-selected={i === active}>
+                      <Link href={h.href} tabIndex={-1} onClick={() => setJump("")} className={cx("cn-option !min-h-10 text-sm hover:bg-[var(--cn-surface-raised)]", i === active && "bg-[var(--cn-surface-raised)]")}>
+                        <Ico d={h.icon} className="text-muted" />
+                        <span className="min-w-0 flex-1 truncate">{h.label}</span>
+                        <span className="text-xs text-muted shrink-0">{h.sub}</span>
                       </Link>
                     </li>
                   ))}
